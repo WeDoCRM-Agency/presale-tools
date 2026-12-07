@@ -14,9 +14,10 @@ main{max-width:760px;margin:0 auto;padding:48px 20px}
 h1{font-size:30px;line-height:1.2;margin:0 0 8px}
 .lede{color:var(--muted);margin:0 0 28px;max-width:62ch}
 .tools{display:grid;gap:16px}
-a.tool{display:block;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:18px 20px;color:inherit;text-decoration:none}
-a.tool:hover{border-color:var(--teal)}
-a.tool:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.tool{display:block;background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:18px 20px;color:inherit;text-decoration:none}
+.links{margin-top:12px;display:flex;gap:16px;flex-wrap:wrap;font-weight:600}
+.links a{color:var(--teal)}
+.links a:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .step{display:inline-block;font-size:13px;font-weight:600;color:var(--teal);background:var(--teal-bg);border-radius:10px;padding:1px 9px;margin-bottom:6px}
 .tool h2{font-size:19px;margin:0 0 4px}
 .tool p{margin:0;color:var(--muted);font-size:15px}
@@ -28,16 +29,18 @@ a.tool:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
   <h1>Pre-sale scoping tools</h1>
   <p class="lede">For the WeDoCRM Projects team. Both tools run entirely in your browser: nothing you load or enter is sent anywhere.</p>
   <div class="tools">
-    <a class="tool" href="05_MRA_Profiler.html">
+    <div class="tool">
       <span class="step">Steps 5a.2 and 5b.2</span>
       <h2>MRA Profiler</h2>
       <p>Check a client's CSV exports for volume, duplicates, gaps, broken links and history. Files are read on your computer and never uploaded.</p>
-    </a>
-    <a class="tool" href="07_Scoping_Calculator.html">
+      <div class="links"><a href="05_MRA_Profiler.html">Open the Profiler</a><a href="05_MRA_Profiler_guide.html">Read the guide</a></div>
+    </div>
+    <div class="tool">
       <span class="step">Steps 5a.2, 5b.4 and 5c</span>
       <h2>Scoping calculator</h2>
       <p>Turn the scoping sheet's counts into hours, a timeline and a price, with the scope assumptions to copy into the SOW.</p>
-    </a>
+      <div class="links"><a href="07_Scoping_Calculator.html">Open the calculator</a><a href="07_Scoping_Calculator_guide.html">Read the guide</a></div>
+    </div>
   </div>
   <p class="note">Save calculator projects with "Save project" and keep the file with the deal. Nothing is stored on this site.</p>
 </main>
