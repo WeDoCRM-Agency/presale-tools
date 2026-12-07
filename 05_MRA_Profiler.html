@@ -1,0 +1,550 @@
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MRA Profiler</title>
+<!-- WeDoCRM MRA Profiler. Reads CSV exports in the browser; no data is uploaded anywhere.
+     Output is aggregates only (counts, percentages, field names, picklist values), safe to keep with the scoping sheet or the MRA output. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{--bg:#F3F5F7;--surface:#FFFFFF;--ink:#1E2A38;--muted:#5B6875;--rule:#D3D9E0;--accent:#2D5B8A;
+  --ok:#2E7D59;--ok-bg:#E5F2EB;--warn:#9A5B05;--warn-bg:#FBF1E1;--bad:#A23B2A;--bad-bg:#F8E6E2;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12161B;--surface:#1A2028;--ink:#E3E8EE;--muted:#9AA6B2;--rule:#2E3843;--accent:#7FA8D6;
+  --ok:#67B892;--ok-bg:#1C2E25;--warn:#E0A54A;--warn-bg:#2B2417;--bad:#E58A78;--bad-bg:#2E1C19;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Public Sans",system-ui,sans-serif;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 24px 60px}
+h1{font-size:28px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:20px;margin:0 0 4px}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.privacy{display:inline-block;margin:6px 0 0;padding:5px 10px;border-left:3px solid var(--ok);background:var(--ok-bg);font-size:14px}
+.step{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:18px;margin-top:18px}
+.step-head{display:flex;gap:12px;align-items:baseline}
+.num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--surface);display:grid;place-items:center;font-weight:700;font-size:14px}
+.drop{margin-top:12px;border:2px dashed var(--rule);border-radius:6px;padding:26px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--accent);background:var(--bg)}
+label{display:block;font-size:13px;color:var(--muted)}
+input,select,button,textarea{font:inherit;color:var(--ink)}
+input[type=text],input[type=number],input[type=date],select{width:100%;padding:5px 7px;border:1px solid var(--rule);border-radius:4px;background:var(--bg)}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible,.drop:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{cursor:pointer;border:1px solid var(--accent);background:transparent;color:var(--accent);padding:7px 14px;border-radius:4px;font-weight:600}
+button.primary{background:var(--accent);color:var(--surface)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.link{border:none;padding:2px 4px;font-weight:500}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.status{font-size:13px;color:var(--ok)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right}
+.scroll{overflow-x:auto}
+.file{border:1px solid var(--rule);border-radius:6px;padding:12px;margin-top:12px}
+.file-top{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr auto;gap:10px;align-items:end}
+@media (max-width:760px){.file-top{grid-template-columns:1fr 1fr}}
+.bar{height:6px;background:var(--bg);border-radius:3px;margin-top:8px;overflow:hidden}
+.bar div{height:100%;background:var(--accent);width:0}
+.map{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:10px}
+.settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:12px}
+.rag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px}
+.rag.g{color:var(--ok);background:var(--ok-bg)}.rag.a{color:var(--warn);background:var(--warn-bg)}.rag.r{color:var(--bad);background:var(--bad-bg)}
+.summary dl{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:8px 0 0}
+.summary dt{color:var(--muted)}.summary dd{margin:0;text-align:right;font-weight:600}
+.err{border-left:3px solid var(--bad);background:var(--bad-bg);padding:6px 10px;margin-top:10px;font-size:14px}
+details summary{cursor:pointer;font-weight:600;margin-top:10px}
+.result-file{border-top:2px solid var(--rule);margin-top:20px;padding-top:12px}
+.howto{margin-top:14px;padding:14px 16px;background:var(--surface);border:1px solid var(--rule);border-radius:6px}
+.howto ol{margin:6px 0 0 18px;padding:0}.howto li{margin:4px 0}
+.route{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:15px}.route label{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:15px}
+.guide{border:2px solid var(--accent);border-radius:6px;padding:16px;margin-top:12px}
+.guide h3{margin-top:0}
+.todo{list-style:none;margin:0;padding:0}.todo>li{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule)}
+.todo>li:last-child{border-bottom:none}.todo input{width:18px;height:18px;margin-top:3px}
+.verdict{padding:8px 12px;border-radius:4px;margin-top:6px;font-weight:600}.verdict.ok{background:var(--ok-bg);color:var(--ok)}.verdict.warn{background:var(--warn-bg);color:var(--warn)}
+.why summary{font-weight:600;margin-top:8px}
+</style>
+
+<div class="wrap">
+  <h1>MRA Profiler</h1>
+  <p class="muted">Profile a client's CSV exports on either route: step 5a.2 (simple) or step 5b.2 (MRA). Add one file per object (accounts, contacts, cases and so on), check the detected columns, then use the results as shown in step 3 below.</p>
+  <span class="privacy">Files are read in this browser and never uploaded. Results contain counts and field names only, not customer records.</span>
+  <div class="howto">
+    <strong>How this works</strong>
+    <ol>
+      <li><strong>Add the exports</strong> the client sent: one CSV file per type of record.</li>
+      <li><strong>Check the columns:</strong> confirm the Profiler has picked the right column for each box. Usually it has.</li>
+      <li><strong>Click Profile,</strong> then follow the <strong>What to do now</strong> checklist at the top of the results. It tells you exactly what to copy, where, and what comes next.</li>
+    </ol>
+    <div class="route" role="radiogroup" aria-label="Which route is this client on?"><strong>Which route is this client on?</strong>
+      <label><input type="radio" name="route" value="simple" checked> Simple route (step 5a.2)</label>
+      <label><input type="radio" name="route" value="mra"> MRA route (step 5b.2)</label>
+    </div>
+  </div>
+
+  <section class="step" aria-labelledby="s1">
+    <div class="step-head"><span class="num">1</span><div><h2 id="s1">Add the exports</h2>
+      <p class="muted">CSV files, one per object. If £ signs or accents look broken in the results, change that file's encoding to Windows-1252 and read it again.</p></div></div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose CSV files">Drop CSV files here, or click to choose<input type="file" id="fileIn" accept=".csv,text/csv" multiple hidden></div>
+    <div id="fileList"></div>
+    <div class="actions"><button class="primary" id="readBtn" disabled>Read files</button><span class="status" id="readStatus"></span></div>
+  </section>
+
+  <section class="step" aria-labelledby="s2">
+    <div class="step-head"><span class="num">2</span><div><h2 id="s2">Check the columns</h2>
+      <p class="muted">Each box asks: <em>which of your columns holds this?</em> The Profiler has guessed; correct any wrong guesses, and leave a box on "Not in this file" if the file has no such column. If the guesses look right, just click Profile.</p>
+      <details class="why"><summary>Why does it ask for these?</summary>
+        <p class="muted" style="margin-top:6px"><strong>Record ID:</strong> becomes the legacy ID in HubSpot, so loads can be re-run and records linked. <strong>Email, company, website:</strong> how HubSpot spots duplicates. <strong>Phone, postcode:</strong> format checks. <strong>Created and modified dates:</strong> how old the data is, and how much nobody uses. <strong>Owner:</strong> every owner must be mapped to a HubSpot user. <strong>Status or stage:</strong> values that must be mapped to HubSpot stages. <strong>Marketing consent:</strong> who can be emailed after migration. <strong>Links:</strong> which records must be associated in HubSpot, and whether any links are broken.</p>
+      </details></div></div>
+    <div class="settings">
+      <label>Reference date (usually today)<input type="date" id="refDate"></label>
+      <label>Count a record as old if not updated in the last
+        <select id="cutoff"><option value="0.5">6 months</option><option value="1">1 year</option><option value="2">2 years</option><option value="3" selected>3 years</option><option value="5">5 years</option></select></label>
+      <label>Flag history in the findings when old records are over (%)<input type="number" id="histFlag" value="20" min="0" max="100" step="5"></label>
+      <label>Custom field markers (comma-separated)<input type="text" id="customMarks" value="new_, __c, cf_"></label>
+      <label>Code pattern to look for in free text<input type="text" id="codePattern" value="\b[A-Z]{2,5}[-/]?\d{3,8}\b"></label>
+    </div>
+    <div id="mapList"><p class="muted" style="margin-top:12px">Read the files first.</p></div>
+    <div class="actions"><button class="primary" id="profileBtn" disabled>Profile</button><span class="status" id="profStatus"></span></div>
+  </section>
+
+  <section class="step" aria-labelledby="s3">
+    <div class="step-head"><span class="num">3</span><div><h2 id="s3">Results</h2>
+      <p class="muted">Start with the <strong>What to do now</strong> checklist. The summary and file tables below it are the evidence.</p></div></div>
+    <div id="results"><p class="muted" style="margin-top:12px">Profile the files to see results.</p></div>
+  </section>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
+const nf=n=>Number(n).toLocaleString('en-GB');
+const N0=v=>{const x=parseFloat(v);return isNaN(x)?0:x};
+$('refDate').value=new Date().toISOString().slice(0,10);
+const FILES=[]; // {file,name,encoding,type,rows,headers,map,sysCount,progress}
+const ROLES=[
+  ['id','Record ID (becomes the legacy ID in HubSpot)'],['email','Email'],['company','Company name'],['website','Website or domain'],['phone','Phone'],
+  ['postcode','Postcode'],['created','Created date'],['modified','Last modified date'],['owner','Owner'],['stage','Status or stage'],['consent','Marketing consent'],
+  ['parent','First link: ID of a record in another file'],['parent2','Second link: ID of a record in another file']];
+const LINKS=[['parent','parentFile','First link'],['parent2','parentFile2','Second link']];
+const GUESS={
+  email:/e.?mail/i, company:/^(company|account|organi[sz]ation|customer)(.?name)?$|^name$|companyname|accountname/i,
+  website:/website|domain|^url$|web.?site|web/i, phone:/phone|tel|mobile/i, postcode:/post.?code|postal.?code|zip/i,
+  created:/created|date.?added|creation/i, modified:/modified|updated|last.?activity|changed/i, owner:/owner/i,
+  stage:/stage|status|lifecycle|lead.?status/i, consent:/consent|opt.?in|subscri|gdpr/i};
+
+/* ---------- step 1: files ---------- */
+const drop=$('drop');
+drop.onclick=()=>$('fileIn').click();
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('fileIn').click()}};
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');addFiles(e.dataTransfer.files)};
+$('fileIn').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+function addFiles(list){
+  [...list].forEach(f=>{
+    if(!/\.csv$/i.test(f.name)&&f.type!=='text/csv'){showErr(`${f.name} isn't a CSV file. Export it as CSV first.`);return}
+    const stem=f.name.replace(/\.[^.]+$/,'');
+    FILES.push({file:f,name:stem,encoding:'UTF-8',type:/activit|email|note|call|task|history/i.test(stem)?'activities':'records',rows:null,headers:[],map:{},sysCount:'',progress:0});
+  });
+  renderFiles();
+}
+function renderFiles(){
+  $('fileList').innerHTML=FILES.map((f,i)=>`<div class="file">
+    <div class="file-top">
+      <label>Object name<input type="text" data-i="${i}" data-k="name" value="${esc(f.name)}"></label>
+      <label>Type<select data-i="${i}" data-k="type">
+        <option value="records" ${f.type==='records'?'selected':''}>Core records</option>
+        <option value="activities" ${f.type==='activities'?'selected':''}>Activities or history</option></select></label>
+      <label>Encoding<select data-i="${i}" data-k="encoding">
+        <option ${f.encoding==='UTF-8'?'selected':''}>UTF-8</option><option ${f.encoding==='windows-1252'?'selected':''} value="windows-1252">Windows-1252</option></select></label>
+      <label>Records in source system<input type="number" min="0" data-i="${i}" data-k="sysCount" value="${esc(f.sysCount)}" placeholder="Optional"></label>
+      <button class="link" data-remove="${i}">Remove</button>
+    </div>
+    <div class="muted" style="font-size:13px;margin-top:6px">${esc(f.file.name)}, ${(f.file.size/1048576).toFixed(1)} MB${f.rows?`, ${nf(f.rows.length)} rows, ${f.headers.length} columns`:''}</div>
+    <div class="bar"><div style="width:${f.progress}%"></div></div></div>`).join('');
+  $('readBtn').disabled=!FILES.length;
+}
+$('fileList').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;FILES[i][e.target.dataset.k]=e.target.value;if(e.target.dataset.k==='encoding'){FILES[i].rows=null}});
+$('fileList').addEventListener('change',e=>{if(e.target.dataset.k==='encoding'||e.target.dataset.k==='type')renderFiles()});
+$('fileList').addEventListener('click',e=>{const r=e.target.dataset.remove;if(r!=null){FILES.splice(+r,1);renderFiles();renderMaps()}});
+function showErr(m){$('readStatus').innerHTML=`<span style="color:var(--bad)">${esc(m)}</span>`}
+
+$('readBtn').onclick=async()=>{
+  if(typeof Papa==='undefined'){showErr('The CSV reader could not load. Check your internet connection and reload the page.');return}
+  $('readBtn').disabled=true;$('readStatus').textContent='Reading…';
+  try{
+    for(const f of FILES){ if(!f.rows) await readFile(f); }
+    autoMap(); renderFiles(); renderMaps();
+    $('readStatus').textContent=`Read ${FILES.length} ${FILES.length===1?'file':'files'}. Check the columns in step 2.`;
+  }catch(err){showErr(err.message)}
+  $('readBtn').disabled=false;
+};
+function readFile(f){
+  return new Promise((res,rej)=>{
+    const rows=[];
+    Papa.parse(f.file,{header:true,skipEmptyLines:'greedy',encoding:f.encoding,
+      chunk:r=>{for(const x of r.data)rows.push(x);f.headers=r.meta.fields||f.headers;f.progress=Math.min(100,Math.round(r.meta.cursor/f.file.size*100));
+        const bars=document.querySelectorAll('.bar div');const i=FILES.indexOf(f);if(bars[i])bars[i].style.width=f.progress+'%'},
+      complete:()=>{f.rows=rows;f.progress=100;if(!f.headers.length)rej(new Error(`${f.file.name} has no header row.`));else res()},
+      error:e=>rej(new Error(`${f.file.name} couldn't be read: ${e.message}`))});
+  });
+}
+
+/* ---------- step 2: column mapping ---------- */
+const norm=h=>String(h).toLowerCase().replace(/[^a-z0-9_]/g,'');
+function uniqueness(f,col){const s=new Set();let n=0;for(const r of f.rows){const v=r[col];if(v!==''&&v!=null){n++;s.add(v)}}return n?s.size/n:0}
+function idSet(f){const s=new Set();const c=f.map.id;if(!c)return s;for(const r of f.rows){const v=r[c];if(v)s.add(String(v).trim())}return s}
+function autoMap(){
+  FILES.forEach(f=>{
+    if(Object.keys(f.map).length)return;
+    const m={};
+    const idCands=f.headers.filter(h=>/(^|_|[a-z])id$|guid|^id$/i.test(h.replace(/\s/g,'')));
+    let best=null,bu=0;idCands.forEach(h=>{const u=uniqueness(f,h);if(u>bu){bu=u;best=h}});
+    if(best&&bu>0.95)m.id=best;
+    const orgCol=f.headers.find(h=>/^(organi[sz]ation|company|account)(.?name)?$/i.test(h.trim()));
+    for(const [role,re] of Object.entries(GUESS)){
+      if(role==='company'&&orgCol){m.company=orgCol;continue}
+      const h=f.headers.find(h=>re.test(h.trim())&&h!==m.id&&!Object.values(m).includes(h));if(h)m[role]=h}
+    f.map=m;
+  });
+  // links: id-like columns whose values mostly appear in another file's ID column; keep the best two
+  FILES.forEach(f=>{
+    if(f.map.parent)return;
+    const cands=f.headers.filter(h=>h!==f.map.id&&/id$|guid|ref$/i.test(h.replace(/\s/g,'')));
+    const found=[];
+    FILES.forEach((g,gi)=>{ if(g===f||!g.map.id)return; const ids=idSet(g);
+      cands.forEach(c=>{let n=0,hit=0;for(let i=0;i<f.rows.length&&n<2000;i++){const v=f.rows[i][c];if(v){n++;if(ids.has(String(v).trim()))hit++}}
+        const sc=n?hit/n:0; if(sc>0.5)found.push({c,gi,sc})});
+    });
+    found.sort((x,y)=>y.sc-x.sc);
+    const used=new Set();
+    for(const x of found){ if(used.has(x.c))continue;
+      if(!f.map.parent){f.map.parent=x.c;f.map.parentFile=x.gi;used.add(x.c)}
+      else if(!f.map.parent2){f.map.parent2=x.c;f.map.parentFile2=x.gi;used.add(x.c);break} }
+  });
+}
+function renderMaps(){
+  if(!FILES.length||!FILES.every(f=>f.rows)){$('mapList').innerHTML='<p class="muted" style="margin-top:12px">Read the files first.</p>';$('profileBtn').disabled=true;return}
+  const fileSel=(f,i,key,label)=>`<label>${label}<select data-mi="${i}" data-role="${key}"><option value="">–</option>${FILES.map((g,gi)=>gi===i?'':`<option value="${gi}" ${String(f.map[key])===String(gi)?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>`;
+  $('mapList').innerHTML=FILES.map((f,i)=>`<h3>${esc(f.name)}</h3><div class="map">${ROLES.map(([r,l])=>`<label>${l}<select data-mi="${i}" data-role="${r}">
+      <option value="">Not in this file</option>${f.headers.map(h=>`<option ${f.map[r]===h?'selected':''}>${esc(h)}</option>`).join('')}</select></label>`
+      +(r==='parent'?fileSel(f,i,'parentFile','First link points to file'):r==='parent2'?fileSel(f,i,'parentFile2','Second link points to file'):'')).join('')}</div>`).join('');
+  $('profileBtn').disabled=false;
+}
+$('mapList').addEventListener('change',e=>{const i=e.target.dataset.mi;if(i==null)return;const v=e.target.value;FILES[i].map[e.target.dataset.role]=/^parentFile/.test(e.target.dataset.role)?(v===''?'':+v):v});
+
+/* ---------- step 3: profiling ---------- */
+const filled=v=>v!==''&&v!=null&&String(v).trim()!=='';
+function parseDate(v){
+  if(!filled(v))return null; v=String(v).trim();
+  let m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); // UK day-first
+  if(m){let y=+m[3];if(y<100)y+=2000;const t=Date.UTC(y,+m[2]-1,+m[1]);return isNaN(t)?null:t}
+  const t=Date.parse(v);return isNaN(t)?null:t;
+}
+const normCompany=v=>String(v).toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]/g,' ').replace(/\b(the|ltd|limited|plc|llp|inc|co|company|uk)\b/g,' ').replace(/\s+/g,' ').trim();
+const normDomain=v=>String(v).toLowerCase().trim().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[\/?#]/)[0];
+function dupStats(rows,col,fn){
+  const m=new Map();let n=0;for(const r of rows){const v=r[col];if(!filled(v))continue;const k=fn(v);if(!k)continue;n++;m.set(k,(m.get(k)||0)+1)}
+  let d=0;for(const c of m.values())if(c>1)d+=c-1;return {n,d,rate:pct(d,n)};
+}
+function profile(f,opts){
+  const rows=f.rows,N=rows.length,mp=f.map,H=f.headers,out={name:f.name,type:f.type,N,checks:[]};
+  // field fill rates
+  const marks=opts.marks;
+  out.fields=H.map(h=>{let n=0;const s=new Set();let long=0,lenSum=0;for(const r of rows){const v=r[h];if(filled(v)){n++;if(s.size<=5000)s.add(String(v).trim());const L=String(v).length;lenSum+=L;if(L>100)long++}}
+    return {h,n,fill:pct(n,N),distinct:s.size>5000?'5,000+':s.size,distinctN:s.size,avgLen:n?lenSum/n:0,long,custom:marks.some(k=>k&&h.toLowerCase().includes(k.toLowerCase())),set:s}});
+  const populated=out.fields.filter(x=>x.fill>5).length;
+  const customF=out.fields.filter(x=>x.custom), customPop=customF.filter(x=>x.fill>5).length;
+  out.customTotal=customF.length;out.customPop=customPop;out.populated=populated;
+  const C=(check,result,note,rag)=>out.checks.push({check,result,note:note||'',rag:rag||''});
+
+  C('Record counts per object',`${nf(N)} ${f.name}`,f.sysCount?(+f.sysCount===N?'Matches system count':`System reports ${nf(f.sysCount)}: ${N<+f.sysCount?'export may be incomplete':'export has extra rows'}`):'Add the system count to compare',
+    f.sysCount&&+f.sysCount!==N?'a':'');
+  C('Fields: total vs populated',`${populated} of ${H.length} fields (${pct(populated,H.length)}%) more than 5% filled`,customF.length?`${customF.length} custom fields, ${customPop} more than 5% filled`:'No custom field markers found');
+  // key fields
+  const keys=['email','company','owner','created'].filter(k=>mp[k]);
+  const keyFill=keys.map(k=>({k,v:pct(rows.filter(r=>filled(r[mp[k]])).length,N)}));
+  const minKey=keyFill.length?Math.min(...keyFill.map(x=>x.v)):null;
+  out.minKey=minKey;
+  C('Fill rate of key fields',keyFill.length?keyFill.map(x=>`${x.k[0].toUpperCase()+x.k.slice(1)} ${x.v}%`).join('; '):'No key fields mapped',
+    minKey==null?'Map email, company, owner or created date in step 2':minKey>=90?'90% or more':minKey>=70?'70–90%':'Under 70%',minKey==null?'':minKey>=90?'g':minKey>=70?'a':'r');
+  // duplicates
+  const dups=[];
+  if(mp.email){const s=dupStats(rows,mp.email,v=>String(v).trim().toLowerCase());dups.push(['by email',s])}
+  if(mp.website){const s=dupStats(rows,mp.website,normDomain);dups.push(['by domain',s])}
+  if(mp.company&&f.type==='records'&&!mp.email){const s=dupStats(rows,mp.company,normCompany);dups.push(['by normalised name',s])}
+  const maxDup=dups.length?Math.max(...dups.map(d=>d[1].rate)):null; out.maxDup=maxDup;
+  C('Duplicates',dups.length?dups.map(([l,s])=>`${s.rate}% ${l} (${nf(s.d)} records)`).join('; '):'No email, domain or company column mapped',
+    maxDup==null?'':maxDup<5?'Under 5%':maxDup<=15?'5–15%':'Over 15%',maxDup==null?'':maxDup<5?'g':maxDup<=15?'a':'r');
+  // formats
+  const fmt=[];
+  if(mp.phone){const m=new Map();let n=0;for(const r of rows){const v=r[mp.phone];if(!filled(v))continue;n++;const p=String(v).trim().replace(/\d/g,'9').replace(/\s+/g,' ');m.set(p,(m.get(p)||0)+1)}
+    const top=[...m.entries()].sort((a,b)=>b[1]-a[1]);const cover=top.slice(0,3).reduce((a,x)=>a+x[1],0);
+    fmt.push(`${m.size} phone formats (top 3 cover ${pct(cover,n)}%)`)}
+  if(mp.postcode){let n=0,bad=0;for(const r of rows){const v=r[mp.postcode];if(!filled(v))continue;n++;if(!/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(String(v).trim()))bad++}
+    fmt.push(`${pct(bad,n)}% postcodes not in UK format`)}
+  if(mp.email){let n=0,bad=0;for(const r of rows){const v=r[mp.email];if(!filled(v))continue;n++;if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim()))bad++}
+    fmt.push(`${pct(bad,n)}% invalid emails (${nf(bad)})`);out.badEmail=bad}
+  ['created','modified'].forEach(k=>{if(mp[k]){let n=0,bad=0;for(const r of rows){const v=r[mp[k]];if(!filled(v))continue;n++;if(parseDate(v)==null)bad++}if(bad)fmt.push(`${pct(bad,n)}% ${k} dates unreadable`)}});
+  C('Format consistency',fmt.length?fmt.join('; '):'No phone, postcode, email or date columns mapped','Usually fixable in the transform');
+  // orphans
+  const orphParts=[];let orphAny=0;
+  LINKS.forEach(([col,fk,lab])=>{
+    const fi=mp[fk]; if(!mp[col]||fi===''||fi==null||!FILES[fi])return;
+    const ids=idSet(FILES[fi]);let empty=0,orph=0;
+    for(const r of rows){const v=r[mp[col]];if(!filled(v))empty++;else if(!ids.has(String(v).trim()))orph++}
+    orphAny+=orph; orphParts.push(`${FILES[fi].name}: ${nf(orph)} linked to a missing record, ${nf(empty)} with no link`);
+  });
+  if(orphParts.length)C('Orphaned records',orphParts.join('; '),orphAny?'Decide: archive, or attach to a placeholder record':'Every link checked is needed as a HubSpot association',orphAny/N>0.05?'a':'');
+  else C('Orphaned records','Not checked','Map at least one link and the file it points to in step 2');
+  // history
+  const dateCol=mp.modified||mp.created;
+  if(mp.created||mp.modified){
+    let min=Infinity,max=-Infinity,old=0,n=0;const ref=Date.parse(opts.ref)-opts.cutoff*365.25*864e5;
+    for(const r of rows){const c=parseDate(r[mp.created]);if(c!=null){min=Math.min(min,c);max=Math.max(max,c)}const t=parseDate(r[dateCol]);if(t!=null){n++;if(t<ref)old++}}
+    out.untouched=pct(old,n);
+    const oldTxt=`${pct(old,n)}% (${nf(old)} records) not updated in the last ${opts.cutoffLabel}; ${nf(n-old)} would migrate if only those were moved`;
+    C('History span',isFinite(min)?`${new Date(min).getUTCFullYear()} to ${new Date(max).getUTCFullYear()}; ${oldTxt}`:oldTxt,n&&old/n*100>=opts.histFlag?'Supports archiving older records':'');
+  } else C('History span','Not checked','Map a created or modified date');
+  C('Activity volume',f.type==='activities'?`${nf(N)} activities`:'Not an activity file',f.type==='activities'?'Use the history span to split recent from old':'Add the activity export as its own file');
+  C('Attachments','Not in CSV exports','Ask client IT for total size and file count');
+  // picklists
+  const skip=new Set(Object.values(mp).filter(v=>typeof v==='string'));
+  const picks=out.fields.filter(x=>!skip.has(x.h)&&x.n>=20&&x.distinctN>=2&&x.distinctN<=100&&x.distinctN/x.n<=0.2).map(x=>{
+    const g=new Map();for(const v of x.set){const k=v.toLowerCase().replace(/[^a-z0-9]/g,'');if(!g.has(k))g.set(k,[]);g.get(k).push(v)}
+    const groups=[...g.values()].filter(a=>a.length>1);return {h:x.h,values:x.distinctN,near:groups.reduce((a,b)=>a+b.length-1,0),groups}});
+  out.picks=picks;
+  const worst=[...picks].sort((a,b)=>b.near-a.near||b.values-a.values)[0];
+  C('Picklists',picks.length?`${picks.length} picklist-like fields; ${worst.h}: ${worst.values} values, ${worst.near} near-duplicates`:'No picklist-like fields found',picks.some(p=>p.near)?'Rationalise values in design':'');
+  // free text codes
+  let re=null;try{re=new RegExp(opts.code)}catch(e){}
+  const textCols=out.fields.filter(x=>!skip.has(x.h)&&(x.avgLen>30||x.long>0));
+  let codeHits=[];if(re)textCols.forEach(x=>{let c=0;for(const r of rows){const v=r[x.h];if(filled(v)&&re.test(v))c++}if(c)codeHits.push([x.h,c])});
+  codeHits.sort((a,b)=>b[1]-a[1]);
+  C('Free text used as structure',!re?'Code pattern is not valid':codeHits.length?`${nf(codeHits[0][1])} records with codes in "${codeHits[0][0]}"${codeHits.length>1?`; ${codeHits.length-1} other text fields`:''}`:'No codes found in text fields',codeHits.length?'Check with SMEs; may need extracting to proper fields':'');
+  // encoding
+  let enc=0,brk=0;const bad=/\uFFFD|Ã.|Â|â€/;
+  for(const r of rows){let e=false,b=false;for(const h of H){const v=r[h];if(!v)continue;if(!e&&bad.test(v))e=true;if(!b&&/[\r\n]/.test(v))b=true}if(e)enc++;if(b)brk++}
+  C('Encoding and characters',`${pct(enc,N)}% of records with broken characters; ${pct(brk,N)}% with line breaks inside fields`,enc?(f.encoding==='UTF-8'?'Try reading as Windows-1252; if it persists, fix in transform':'Fix in transform'):'');
+  // ids
+  if(mp.id){let n=0;const s=new Set();for(const r of rows){const v=r[mp.id];if(filled(v)){n++;s.add(String(v).trim())}}
+    C('Unique IDs',`${pct(n,N)}% have an ID; ${pct(s.size,n)}% unique ("${mp.id}")`,n===N&&s.size===n?'Usable as the legacy ID':'Gaps or duplicates: agree an ID before migrating',n===N&&s.size===n?'g':'r');
+  } else C('Unique IDs','No ID column mapped','Every record needs a stable ID for the legacy ID property','r');
+  const counts=col=>{const m=new Map();let n=0;for(const r of rows){const v=r[col];if(!filled(v))continue;n++;const k=String(v).trim();m.set(k,(m.get(k)||0)+1)}return {m,n}};
+  const top=(m,k)=>{const a=[...m.entries()].sort((x,y)=>y[1]-x[1]);return a.slice(0,k).map(([v,c])=>`${v} (${nf(c)})`).join(', ')+(a.length>k?`, and ${a.length-k} more`:'')};
+  if(mp.owner){const {m}=counts(mp.owner);out.owners=[...m.keys()];
+    C('Owners to map',`${m.size} owners: ${top(m,6)}`,'Map each to a HubSpot user; decide who takes records owned by anyone who has left')}
+  else C('Owners to map','Not checked','Map the owner column in step 2');
+  if(mp.stage){const {m}=counts(mp.stage);const g=new Map();for(const v of m.keys()){const k=v.toLowerCase().replace(/[^a-z0-9]/g,'');g.set(k,(g.get(k)||0)+1)}
+    const near=[...g.values()].reduce((a,c)=>a+(c>1?c-1:0),0);
+    C('Statuses or stages to map',`${m.size} values in "${mp.stage}": ${top(m,8)}`,(near?`${near} near-duplicate values. `:'')+'Each value needs mapping to a HubSpot pipeline stage, lifecycle stage or status',near?'a':'')}
+  if(mp.consent){const {m,n}=counts(mp.consent);const fill=pct(n,N);
+    C('Marketing consent',`${fill}% have a value in "${mp.consent}": ${top(m,5)}`,'Only contacts with a lawful basis can be emailed after migration; agree how the rest are imported',fill<70?'a':'')}
+  out.fields.forEach(x=>delete x.set);
+  return out;
+}
+
+let RESULTS=null;
+async function copyTable(rows){
+  const tsv=rows.map(r=>r.join('\t')).join('\n');
+  const cell=(v,h)=>`<${h?'th':'td'} style="border:1px solid #999;padding:4px;text-align:left;vertical-align:top">${esc(v)}</${h?'th':'td'}>`;
+  const html=`<table style="border-collapse:collapse">${rows.map((r,i)=>`<tr>${r.map(v=>cell(v,i===0)).join('')}</tr>`).join('')}</table>`;
+  try{
+    if(window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([tsv],{type:'text/plain'})})]);return true}
+    await navigator.clipboard.writeText(tsv);return true;
+  }catch(e){try{await navigator.clipboard.writeText(tsv);return true}catch(e2){return false}}
+}
+document.addEventListener('change',e=>{if(e.target.name==='route'&&RESULTS)renderResults()});
+$('profileBtn').onclick=()=>{
+  $('profileBtn').disabled=true;$('profStatus').textContent='Profiling…';
+  setTimeout(()=>{
+    try{
+      const cut=$('cutoff');const opts={cutoff:+cut.value,cutoffLabel:cut.options[cut.selectedIndex].text,histFlag:N0($('histFlag').value),ref:$('refDate').value||new Date().toISOString().slice(0,10),marks:$('customMarks').value.split(',').map(s=>s.trim()).filter(Boolean),code:$('codePattern').value};
+      RESULTS=FILES.map(f=>profile(f,opts));
+      renderResults();$('profStatus').textContent='Done.';
+    }catch(err){$('profStatus').innerHTML=`<span style="color:var(--bad)">${esc(err.message)}</span>`}
+    $('profileBtn').disabled=false;
+  },30);
+};
+function ragOf(x){return x==='g'?'<span class="rag g">Green</span>':x==='a'?'<span class="rag a">Amber</span>':x==='r'?'<span class="rag r">Red</span>':''}
+function summary(){
+  const core=RESULTS.filter(r=>r.type==='records'), recs=core.reduce((a,r)=>a+r.N,0), acts=RESULTS.filter(r=>r.type==='activities').reduce((a,r)=>a+r.N,0);
+  const keys=core.map(r=>r.minKey).filter(v=>v!=null), dups=core.map(r=>r.maxDup).filter(v=>v!=null);
+  const minKey=keys.length?Math.min(...keys):null, maxDup=dups.length?Math.max(...dups):null;
+  const vol=recs<50000?'g':recs<=500000?'a':'r';
+  const k=minKey==null?null:minKey>=90?'g':minKey>=70?'a':'r';
+  const d=maxDup==null?null:maxDup<5?'g':maxDup<=15?'a':'r';
+  const order={g:0,a:1,r:2};const overall=[vol,k,d].filter(Boolean).reduce((a,b)=>order[b]>order[a]?b:a,'g');
+  const custom=RESULTS.reduce((a,r)=>a+r.customTotal,0), customPop=RESULTS.reduce((a,r)=>a+r.customPop,0);
+  const owners=new Set();RESULTS.forEach(r=>(r.owners||[]).forEach(o=>owners.add(o)));
+  return {recs,acts,minKey,maxDup,vol,k,d,overall,custom,customPop,owners:owners.size,factor:vol==='g'?'×1.0':vol==='a'?'×1.25':'×1.6'};
+}
+const HANDLE=[
+ [/^Duplicates/,'Assumption','Client merges duplicates before cutover, or WeDoCRM cleanses at [hours] (add to the calculator)'],
+ [/^Orphaned/,'Decision','Client decides: import unlinked, or link them before cutover'],
+ [/^Marketing consent/,'Assumption','Imported as non-marketing contacts; client confirms the lawful basis for any they want to email'],
+ [/^Owners to map/,'Assumption','Client confirms the HubSpot user for each owner, and who takes records of anyone who has left'],
+ [/^Format consistency/,'Assumption','Imported as they are unless the client corrects them before cutover'],
+ [/^Statuses or stages/,'Assumption','Values mapped to HubSpot stages during design (included in the price)'],
+ [/^Picklists/,'Assumption','Near-duplicate values merged during mapping (included in the price)'],
+ [/^Free text/,'Decision','Client decides whether the codes move into a proper field (WeDoCRM: [hours])'],
+ [/^Fill rate of key fields/,'Assumption','Missing values are imported blank unless the client fills them first'],
+ [/^Unique IDs/,'Decision','Agree a unique ID for these records before migrating'],
+ [/^Encoding/,'Assumption','Broken characters fixed during the transform (included in the price)'],
+ [/^Record counts/,'Decision','Client re-exports the missing records, or the difference is recorded as an assumption'],
+ [/^History span/,'Decision','Client decides whether to migrate only records updated within the cut-off and archive the rest (fewer records to move)']];
+function findings(){
+  const out=[];
+  RESULTS.forEach(r=>r.checks.forEach(c=>{
+    const flagged=c.rag==='a'||c.rag==='r'
+      ||(/^Orphaned/.test(c.check)&&/[1-9][\d,]* (linked to a missing|with no link)/.test(c.result))
+      ||(/^Owners to map/.test(c.check)&&!/Not checked/.test(c.result))
+      ||(/^Format consistency/.test(c.check)&&/invalid emails \([1-9]/.test(c.result))
+      ||(/^Free text/.test(c.check)&&/records with codes/.test(c.result))
+      ||(/^Picklists/.test(c.check)&&/[1-9]\d* near-duplicates/.test(c.result))
+      ||(/^Encoding/.test(c.check)&&!/^0% of records with broken/.test(c.result))
+      ||(/^History span/.test(c.check)&&/Supports archiving/.test(c.note));
+    if(!flagged)return;
+    const h=HANDLE.find(([re])=>re.test(c.check))||[null,'Assumption','[How it is handled]'];
+    out.push({file:r.name,check:c.check,result:c.result,type:h[1],how:h[2]});
+  }));
+  // one owners row across files
+  const own=out.filter(f=>/^Owners/.test(f.check));
+  if(own.length>1){const keep=own[0];keep.file='all files';keep.result=`${summary().owners} owners to map across all files`;for(const o of own.slice(1))out.splice(out.indexOf(o),1)}
+  return out;
+}
+// Plain-words findings and questions for the 90-minute call, built from each flagged check
+const NUM=x=>Number(String(x).replace(/,/g,''));
+const fmtN=n=>Number(n).toLocaleString('en-GB');
+function friendlyFiles(){
+  // drop a shared client prefix (e.g. "Brightwater_") and the extension, then capitalise
+  const names=RESULTS.map(r=>r.name.replace(/\.[^.]+$/,''));
+  let pre=''; if(names.length>1){const a=names[0];let i=0;while(names.every(n=>n[i]===a[i])&&i<a.length)i++;pre=a.slice(0,i);const cut=pre.lastIndexOf('_');pre=cut>=0?pre.slice(0,cut+1):'';}
+  const map={}; RESULTS.forEach((r,i)=>{let n=names[i].slice(pre.length).replace(/[_-]+/g,' ').trim();map[r.name]=n.charAt(0).toUpperCase()+n.slice(1);});
+  return map;
+}
+function describe(f,FN){
+  const rec=f.file==='all files'?'All files':(FN[f.file]||f.file); const r=f.result; let m;
+  if(/^Duplicates/.test(f.check)){
+    const parts=[...r.matchAll(/([\d.]+)% by ([a-z ]+?) \(([\d,]+) records\)/g)].map(x=>`${fmtN(NUM(x[3]))} by ${x[2].replace('normalised ','')} (${x[1]}%)`);
+    return ['Which data matters',rec,`Duplicates: ${parts.join('; ')||r}`,'When duplicates are merged, which record should win? Will you merge them before migration, or should we?'];}
+  if(/^Format consistency/.test(f.check)){
+    const em=r.match(/([\d.]+)% invalid emails \(([\d,]+)\)/), ph=r.match(/(\d+) phone formats/);
+    return ['Which data matters',rec,[em?`${em[2]} invalid emails (${em[1]}%)`:'',ph?`${ph[1]} different phone formats`:''].filter(Boolean).join('; ')||r,'Will you correct the invalid emails before migration, or do we import those contacts without an email?'];}
+  if(/^Picklists/.test(f.check)){
+    const fl=[...r.matchAll(/([^;:]+): (\d+) values, (\d+) near-duplicates/g)].map(x=>`"${x[1].trim()}" (${x[3]} value${x[3]==='1'?'':'s'} spelt two ways)`);
+    return ['Which data matters',rec,`Inconsistent values in ${fl.join(', ')||'picklist fields'}`,'Which spelling is correct for each value? We will tidy them during mapping.'];}
+  if(/^Fill rate of key fields/.test(f.check)) return ['Which data matters',rec,`Key fields often empty: ${r}`,'Can you fill these in, or do we import them blank?'];
+  if(/^Orphaned/.test(f.check)){
+    const parts=[...r.matchAll(/([^:;]+): ([\d,]+) linked to a missing record, ([\d,]+) with no link/g)];
+    const t=parts.map(x=>{const p=(FN[x[1].trim()]||x[1].trim()).toLowerCase();const out=[];if(NUM(x[3]))out.push(`${x[3]} not linked to any ${p.replace(/s$/,'')}`);if(NUM(x[2]))out.push(`${x[2]} linked to a ${p.replace(/s$/,'')} that no longer exists`);return out.join('; ');}).filter(Boolean).join('; ');
+    return ['Where systems disagree',rec,t||r,'Is that expected? Should we import them unlinked, link them first, or archive them?'];}
+  if(/^Unique IDs/.test(f.check)) return ['Where systems disagree',rec,`IDs missing or repeated: ${r}`,'Is there another reliable ID we can use for these records?'];
+  if(/^Encoding/.test(f.check)) return ['Where systems disagree',rec,`Broken characters: ${r}`,'Do you know which export or system caused this? Can it be re-exported?'];
+  if(/^Record counts/.test(f.check)) return ['Where systems disagree',rec,`Export doesn't match the system count: ${r}`,'Can you re-export the missing records?'];
+  if(/^Free text/.test(f.check)){m=r.match(/([\d,]+) records with codes in "([^"]+)"/);
+    return ['What has been customised',rec,m?`${m[1]} records have codes typed into "${m[2]}"`:r,'What do the codes mean? Should they become a proper field in HubSpot?'];}
+  if(/^History span/.test(f.check)){m=r.match(/([\d.]+)% \(([\d,]+) records\) not updated in the last ([^;]+); ([\d,]+) would migrate/);
+    if(m){const tot=NUM(m[2])+NUM(m[4]);return ['History and retention',rec,`${fmtN(NUM(m[2]))} of ${fmtN(tot)} (${Math.round(NUM(m[1]))}%) not updated in the last ${m[3]}`,'Do you need these in HubSpot, or can they be archived?'];}
+    return ['History and retention',rec,r,'Do you need older records in HubSpot, or can they be archived?'];}
+  if(/^Marketing consent/.test(f.check)){m=r.match(/([\d.]+)% have a value/);
+    return ['History and retention',rec,m?`${Math.round(100-NUM(m[1]))}% have no marketing consent recorded`:r,'What is your lawful basis for emailing them? Without one, they are imported as non-marketing contacts.'];}
+  if(/^Owners to map/.test(f.check)){m=r.match(/(\d+) owners/);
+    return ['Who signs off the data',rec,m?`${m[1]} people own records`:r,'Who in HubSpot takes each owner\'s records, including anyone who has left?'];}
+  if(/^Statuses or stages/.test(f.check)) return ['Which data matters',rec,`Stage values to map: ${r}`,'How should these map to HubSpot stages? Are any no longer used?'];
+  return null;
+}
+const AGENDA=['Which data matters','Where systems disagree','What has been customised','What connects today','History and retention','Who signs off the data'];
+const ALWAYS=[['Where systems disagree','All systems','Not shown by the data: the Profiler checks each file on its own','Where the same customer is in more than one system, which system is right for which details?'],
+ ['What has been customised','Main system','From the customisation list they sent','Which customisations (custom fields, plugins, workflows) are critical, and which can go?'],
+ ['What connects today','All systems','Not shown by the data','For each connected system: which way does data flow, who supplies it, and what lead time do they need?']];
+function plainFinding(f,FN){
+  const d=describe(f,FN); const rec=f.file==='all files'?'All files':(FN[f.file]||f.file);
+  return d?`${d[1]}: ${d[2]}`:`${rec}: ${f.check}. ${f.result}`;
+}
+function findingRows(F){const FN=friendlyFiles();return F.map(f=>[f.type,plainFinding(f,FN),f.how]).sort((a,b)=>(a[0]===b[0]?0:a[0]==='Assumption'?-1:1)||a[1].localeCompare(b[1]));}
+function callQuestions(F){
+  const FN=friendlyFiles(); const rows=[];
+  F.forEach(f=>{const d=describe(f,FN); if(d) rows.push(d);});
+  ALWAYS.forEach(x=>rows.push(x));
+  rows.sort((a,b)=>AGENDA.indexOf(a[0])-AGENDA.indexOf(b[0]));
+  // show each topic once, at its first row
+  let last=''; return rows.map(r=>{const t=r[0]===last?'':r[0]; last=r[0]; return [t,r[1],r[2],r[3]];});
+}
+function guideHtml(s,F){
+  const route=document.querySelector('input[name=route]:checked').value;
+  const over=s.recs>50000, custom=s.customPop>20;
+  const partB=`<ul style="margin:6px 0 0 18px"><li>Over 50,000 records? <strong>${over?'Yes':'No'}</strong> (${nf(s.recs)})</li>
+    <li>Main system customised? <strong>${custom?'Possibly':'No sign of it'}</strong> (${s.customPop} custom fields in use${custom?'; more than 20 suggests customisation':''})</li>
+    <li>Data sources you didn't know about? <strong>Your call:</strong> did all ${RESULTS.length} files come from systems listed on the scoping sheet?</li></ul>`;
+  const verdict=over||custom
+    ?`<div class="verdict warn">Something breaks part B of the route. Switch to the MRA route and tell the client why (template 3 and the proposal).</div>`
+    :`<div class="verdict ok">Nothing here breaks part B. Stay on the simple route, unless the files show a data source you didn't know about.</div>`;
+  const list=F.length?`<table style="margin-top:6px"><thead><tr><th>Type</th><th>What we found</th><th>How it is handled (edit as needed)</th></tr></thead><tbody>${findingRows(F).map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">Nothing flagged: write "No issues found by the Profiler".</p>';
+  const item=(t,b)=>`<li><input type="checkbox" aria-label="Done"><div><strong>${t}</strong><div>${b}</div></div></li>`;
+  if(route==='simple') return `<div class="guide"><h3>What to do now: simple route (step 5a.2)</h3><ol class="todo">
+    ${item('1. Check part B of the route, using the facts','Open page 2 of the scoping sheet.'+partB+verdict)}
+    ${item(`2. Write the findings into the scoping sheet (${F.length})`,'Page 3, <em>Assumptions and decisions</em>, box A (data findings): one row per finding. Decide for each: the client fixes it, WeDoCRM fixes it (add the hours in the calculator), covered by contingency, or out of scope.'+list+'<div class="actions"><button id="copyFind">Copy these rows</button></div><p class="muted" style="margin:6px 0 0">To paste: in the scoping sheet (page 3), delete the empty table in box A (right-click inside it, <em>Delete table</em>), click where it was, and press Ctrl+V (Cmd+V on a Mac). The rows arrive as a table. Then edit the handling column and delete rows you don\'t need.</p>')}
+    ${item('3. Save the evidence','Click <strong>Download full report (Markdown)</strong> below. Save it in the client\'s folder and on the HubSpot deal: it goes in the handover pack at step 7.')}
+    ${item('4. Price it in the calculator','Open <strong>07_Scoping_Calculator.html</strong>. Volume factor <strong>'+s.factor+'</strong>, legacy factor ×1.0. Enter the drivers, add hours for anything WeDoCRM will fix, and click <strong>Save project</strong>.')}
+    ${item('5. Next: step 6','Tick the five checks on page 3 of the scoping sheet, then sign.')}
+  </ol></div>`;
+  return `<div class="guide"><h3>What to do now: MRA route (step 5b.2)</h3><ol class="todo">
+    ${item('1. Copy each file\'s table into the MRA output','Section 1 (Data profile): one row per source. Use the <strong>Copy table</strong> button under each file below.')}
+    ${item('2. Score data quality in the scorecard','Section 3, <em>Data quality and volume</em>: <strong>'+({g:'Green',a:'Amber',r:'Red'}[s.overall])+'</strong>, with one line of evidence (records, fill rate, duplicates).')}
+    ${item(`3. Add the findings as assumptions (${F.length})`,'Section 6 of the MRA output.'+list+'<div class="actions"><button id="copyFind">Copy these rows</button></div>')}
+    ${item('4. Save the evidence','Click <strong>Download full report (Markdown)</strong> below and save it with the MRA output.')}
+    ${item('5. Prepare the 90-minute call (step 5b.3)','The data shows <em>what</em> is there; the call finds out <em>why</em>, and <em>which version is right</em>. These questions come from the findings above, grouped in the order of the call agenda. Copy them into <strong>section 2b of the MRA output</strong> now, and write the answers on the call.'+(()=>{const q=callQuestions(F);return `<table style="margin-top:6px"><thead><tr><th>Topic</th><th>Records</th><th>What we found</th><th>Question</th></tr></thead><tbody>${q.map(r=>`<tr>${r.map((c,i)=>`<td${i===0?' style="font-weight:600"':''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`})()+'<div class="actions"><button id="copyQs">Copy the questions</button></div><p class="muted" style="margin:6px 0 0">Use the volume factor <strong>'+s.factor+'</strong> in the calculator at step 5b.4, after the call.</p>')}
+  </ol></div>`;
+}
+function renderResults(){
+  const s=summary(); const F=findings();
+  let html=guideHtml(s,F)+`<div class="summary"><h3>Summary</h3><dl>
+    <dt>Core records across all files</dt><dd>${nf(s.recs)} ${ragOf(s.vol)}</dd>
+    <dt>Activities and history</dt><dd>${nf(s.acts)}</dd>
+    <dt>Lowest key-field fill rate</dt><dd>${s.minKey==null?'–':s.minKey+'%'} ${ragOf(s.k)}</dd>
+    <dt>Highest duplicate rate</dt><dd>${s.maxDup==null?'–':s.maxDup+'%'} ${ragOf(s.d)}</dd>
+    <dt><strong>Data quality and volume score</strong></dt><dd>${ragOf(s.overall)}</dd>
+    <dt>Volume factor for the calculator</dt><dd>${s.factor}</dd>
+    <dt>Custom fields: total / more than 5% filled (legacy review)</dt><dd>${s.custom} / ${s.customPop}</dd>
+    <dt>Owners to map to HubSpot users (all files)</dt><dd>${s.owners||'–'}</dd></dl>
+    <div class="actions"><button class="primary" id="mdBtn">Download full report (Markdown)</button><button id="fieldsBtn">Download field list (CSV)</button><span class="status" id="copyStatus"></span></div></div>`;
+  RESULTS.forEach((r,i)=>{
+    html+=`<div class="result-file"><h3>Source: ${esc(r.name)}</h3><div class="scroll"><table><thead><tr><th>Check</th><th>Result</th><th>Notes</th></tr></thead><tbody>
+      ${r.checks.map(c=>`<tr><td>${esc(c.check)}</td><td>${esc(c.result)}</td><td>${ragOf(c.rag)} ${esc(c.note)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="actions"><button data-copy="${i}">Copy table</button></div>
+      <details><summary>Fields (${r.fields.length})</summary><div class="scroll"><table><thead><tr><th>Field</th><th class="n">Filled</th><th class="n">Distinct values</th><th>Custom</th></tr></thead><tbody>
+      ${[...r.fields].sort((a,b)=>b.fill-a.fill).map(x=>`<tr><td>${esc(x.h)}</td><td class="n">${x.fill}%</td><td class="n">${typeof x.distinct==='number'?nf(x.distinct):x.distinct}</td><td>${x.custom?'Yes':''}</td></tr>`).join('')}</tbody></table></div></details>
+      ${r.picks.some(p=>p.near)?`<details><summary>Picklist near-duplicates</summary><table><thead><tr><th>Field</th><th>Values that look the same</th></tr></thead><tbody>
+      ${r.picks.filter(p=>p.near).map(p=>`<tr><td>${esc(p.h)}</td><td>${p.groups.slice(0,8).map(g=>esc(g.join(' / '))).join('<br>')}${p.groups.length>8?`<br>and ${p.groups.length-8} more`:''}</td></tr>`).join('')}</tbody></table></details>`:''}</div>`;
+  });
+  $('results').innerHTML=html;
+  $('mdBtn').onclick=downloadMd;$('fieldsBtn').onclick=downloadFields;
+  const cq=$('copyQs'); if(cq)cq.onclick=async()=>{const q=callQuestions(F);
+    const rows=[['Topic','Records','What we found','Question','Answer'],...q.map(r=>[...r,''])];
+    const ok=await copyTable(rows); cq.textContent=ok?'Copied':'Copy failed: select the list instead'; setTimeout(()=>cq.textContent='Copy the questions',2500)};
+  const cf=$('copyFind'); if(cf)cf.onclick=async()=>{
+    const ok=await copyTable([['Type','What we found','How it is handled in the price or SOW'],...findingRows(F)]);
+    cf.textContent=ok?'Copied: paste into the document':'Copy failed: select the table instead';setTimeout(()=>cf.textContent='Copy these rows',3000)};
+}
+$('results').addEventListener('click',async e=>{
+  const i=e.target.dataset.copy;if(i==null)return;const r=RESULTS[i];
+  const ok=await copyTable([['Check','Result','Notes'],...r.checks.map(c=>[c.check,c.result,(c.rag?({g:'Green',a:'Amber',r:'Red'}[c.rag]+'. '):'')+c.note])]);
+  e.target.textContent=ok?'Copied':'Copy failed: select the table instead';
+  setTimeout(()=>e.target.textContent='Copy table',2500);
+});
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+const stamp=()=>new Date().toISOString().slice(0,10);
+function downloadMd(){
+  const s=summary(),R={g:'Green',a:'Amber',r:'Red'};
+  let md=`# MRA profile, ${stamp()}\n\nAggregates only; no customer records.\n\n## Summary\n\n| Measure | Result |\n|---|---|\n| Core records | ${nf(s.recs)} (${R[s.vol]}) |\n| Activities | ${nf(s.acts)} |\n| Lowest key-field fill | ${s.minKey??'–'}% |\n| Highest duplicate rate | ${s.maxDup??'–'}% |\n| Data quality and volume score | ${R[s.overall]} |\n| Volume factor | ${s.factor} |\n| Custom fields total / >5% filled | ${s.custom} / ${s.customPop} |\n`;
+  RESULTS.forEach(r=>{md+=`\n## Source: ${r.name}\n\n| Check | Result | Notes |\n|---|---|---|\n`+r.checks.map(c=>`| ${c.check} | ${c.result} | ${c.rag?R[c.rag]+'. ':''}${c.note} |`).join('\n')+'\n'});
+  dl(`MRA_profile_${stamp()}.md`,md,'text/markdown');
+}
+function downloadFields(){
+  const rows=[['Object','Field','Filled %','Distinct values','Custom']];
+  RESULTS.forEach(r=>r.fields.forEach(x=>rows.push([r.name,x.h,x.fill,x.distinct,x.custom?'Yes':''])));
+  dl(`MRA_fields_${stamp()}.csv`,rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
+}
+</script>

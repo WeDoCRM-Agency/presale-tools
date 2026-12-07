@@ -1,0 +1,1039 @@
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project scoping calculator</title>
+<!-- WeDoCRM project scoping calculator.
+     Static page: nothing leaves the browser. Projects and templates are saved as JSON files you keep.
+     Structure: drivers (what the client has) x effort library (hours per playbook step) x team (capacity and rates)
+     x constraints (what's fixed: deadline, budget, quality, scope). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F3F5F7; --surface:#FFFFFF; --ink:#1E2A38; --muted:#5B6875; --rule:#D3D9E0;
+  --accent:#2D5B8A; --ok:#2E7D59; --ok-bg:#E5F2EB; --warn:#9A5B05; --warn-bg:#FBF1E1;
+  --bar-a:#8A97A6; --bar-b:#2D5B8A; --bar-c:#3F8A6B; --bar-c2:#9CC8B3; --bar-d:#B07A2A;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#12161B; --surface:#1A2028; --ink:#E3E8EE; --muted:#9AA6B2; --rule:#2E3843;
+    --accent:#7FA8D6; --ok:#67B892; --ok-bg:#1C2E25; --warn:#E0A54A; --warn-bg:#2B2417;
+    --bar-a:#6B7785; --bar-b:#7FA8D6; --bar-c:#67B892; --bar-c2:#35614D; --bar-d:#C89A50;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Public Sans",system-ui,sans-serif;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}
+header{max-width:1280px;margin:0 auto;padding:28px 24px 4px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px;font-weight:700;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:75ch}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:16px;padding:12px 14px;background:var(--surface);border:1px solid var(--rule);border-radius:6px}
+.toolbar label{min-width:200px;flex:1}
+.toolbar .btns{display:flex;gap:8px;flex-wrap:wrap}
+.layout{max-width:1280px;margin:0 auto;padding:16px 24px 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:28px;align-items:start}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}}
+fieldset{border:1px solid var(--rule);background:var(--surface);border-radius:6px;padding:14px 16px 16px;margin:0 0 16px;min-width:0}
+legend{font-weight:600;padding:0 6px;font-size:16px}
+.hint{color:var(--muted);font-size:13px;margin:2px 0 10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 14px}
+@media (max-width:560px){.grid2,.grid3{grid-template-columns:1fr}}
+label{display:block;font-size:13px;color:var(--muted)}
+label > input,label > select{margin-top:3px}
+input,select,textarea,button{font:inherit;color:var(--ink)}
+input[type=number],input[type=date],input[type=text],select,textarea{width:100%;padding:6px 8px;border:1px solid var(--rule);border-radius:4px;background:var(--bg)}
+input[type=number]{text-align:right}
+textarea{min-height:110px;font-size:13px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.fixed-row{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.fixed-row:last-child{border-bottom:none}
+.fixed-row > label.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;font-weight:600;min-width:210px}
+.fixed-row .sub{display:flex;gap:10px;align-items:center}
+.fixed-row .sub input,.fixed-row .sub select{max-width:200px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:5px 5px;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font-size:13px;font-weight:600;color:var(--muted)}
+td.n,th.n{text-align:right}
+td.c,th.c{text-align:center}
+td input[type=number]{min-width:64px}
+.scroll{overflow-x:auto}
+#driverRows td:first-child,#teamRows td:first-child{width:46%}
+.libwrap{max-width:1280px;margin:0 auto;padding:0 24px 48px}
+.lib{min-width:900px;table-layout:fixed}
+.lib tbody tr:nth-child(even) td{background:var(--bg)}
+.lib tbody tr.gatehead td{background:var(--accent);color:var(--surface);font-weight:700;font-size:14px;padding:8px 10px}
+.lib tbody tr.gatehead td span{font-weight:400;opacity:.9;margin-left:8px}
+.lib td{vertical-align:middle;padding:6px 8px}
+.lib .name{width:100%;min-height:0;border:1px solid transparent;background:transparent;font-size:14px;color:var(--ink);resize:none;padding:2px 4px;line-height:1.35;font-family:inherit}
+.lib .name:hover,.lib .name:focus{border-color:var(--rule);background:var(--surface)}
+.lib .gsel{display:block;margin-top:4px;font-size:12px;padding:2px 4px;max-width:120px}
+.lib .ih{font-weight:600;font-size:14px}.lib .ih.off{font-weight:400;color:var(--muted);font-size:12px}
+.lib td{font-size:14px}
+.lib select,.lib input{padding:5px 6px;font-size:13px;width:100%}
+.gatehead td{background:var(--bg);font-weight:600;font-size:13px;color:var(--muted)}
+button{cursor:pointer;border:1px solid var(--accent);background:transparent;color:var(--accent);padding:6px 12px;border-radius:4px;font-weight:600;white-space:nowrap}
+button.primary{background:var(--accent);color:var(--surface)}
+button.link{border:none;padding:2px 4px;font-weight:500}
+details summary{cursor:pointer;font-weight:600}
+.results{position:sticky;top:12px}
+@media (max-width:1000px){.results{position:static}}
+.panel{background:var(--surface);border:1px solid var(--rule);border-radius:6px;padding:18px 18px 14px;margin-bottom:16px}
+.panel h2{font-size:19px;margin:0 0 4px}
+.panel > p.lede{margin:0 0 12px;color:var(--muted);font-size:14px}
+.tl{margin:6px 0 16px;position:relative}
+.tl-row{display:grid;grid-template-columns:100px 1fr 150px;align-items:center;gap:10px;margin:9px 0}
+.tl-label{font-weight:600;font-size:14px}
+.tl-track{position:relative;height:28px;background:var(--bg);border-radius:3px}
+.tl-bar{position:absolute;top:0;bottom:0;border-radius:3px;display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden}
+.tl-line{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--warn);pointer-events:none}
+.tl-axis{display:grid;grid-template-columns:110px 1fr;gap:10px;font-size:12px;color:var(--muted)}
+.tl-axis div:last-child{display:flex;justify-content:space-between}
+.tl-key{font-size:12px;color:var(--muted);margin-top:6px}
+.tl-scale{position:relative;height:40px}
+.tl-scale span{position:absolute;font-size:12px;white-space:nowrap;transform:translateX(-50%)}
+.tl-scale .mo{top:22px;color:var(--muted)}
+.tl-scale .ko{top:0;left:0;transform:none;font-weight:600;color:var(--ink)}
+.tl-scale .dlab{top:0;font-weight:700;color:var(--warn)}
+.tl-grid{position:absolute;top:0;bottom:0;border-left:1px solid var(--rule);pointer-events:none}
+.tl-end{font-size:12px;font-weight:600;line-height:1.3;color:var(--ink)}
+.tl-end.late{color:var(--warn)}
+.summary td{font-size:14px}
+.summary td:first-child{font-weight:600}
+.summary tr.rec td{background:var(--ok-bg)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 6px;border-radius:3px;margin:1px 3px 1px 0;white-space:nowrap}
+.tag.yes{color:var(--ok);border:1px solid var(--ok)}
+.tag.no{color:var(--warn);border:1px solid var(--warn)}
+.rec-label{display:block;font-size:12px;color:var(--ok);font-weight:600}
+.verdict{margin:10px 0 0;padding:8px 12px;border-left:3px solid var(--ok);background:var(--ok-bg);font-size:14px}
+.verdict.none{border-color:var(--warn);background:var(--warn-bg)}
+dl.figs{display:grid;grid-template-columns:1fr auto;gap:4px 16px;margin:0}
+dl.figs dt{color:var(--muted)}
+dl.figs dd{margin:0;text-align:right;font-weight:600}
+.warnings{margin:10px 0 0;padding:0;list-style:none}
+.warnings li{border-left:3px solid var(--warn);background:var(--warn-bg);padding:6px 10px;margin:6px 0;font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.status{font-size:13px;color:var(--ok)}
+.miss{color:var(--warn);font-weight:600}
+@media (prefers-reduced-motion:no-preference){.tl-bar{transition:width .25s ease,left .25s ease}}
+.guide{max-width:1280px;margin:12px auto 0;padding:0 24px}
+.guide details{background:var(--surface);border:2px solid var(--accent);border-radius:6px;padding:12px 16px}
+.guide summary{font-size:16px;font-weight:700;color:var(--accent)}
+.guide ol{margin:10px 0 4px 20px;padding:0}.guide li{margin:6px 0}
+.guide .note{margin-top:8px;padding:6px 10px;border-left:3px solid var(--warn);background:var(--warn-bg);font-size:14px}
+.where{font-size:12px;color:var(--accent);margin-top:2px}
+.kind{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:3px;margin-bottom:3px}
+.k-feature{background:var(--bd-bg,#EFEAF7);color:var(--bd,#6A4FA3)}
+.k-known{background:var(--ok-bg);color:var(--ok)}.k-estimate{background:var(--warn-bg);color:var(--warn)}.k-policy{background:var(--bg);color:var(--muted);border:1px solid var(--rule)}
+.assume li{margin:4px 0}
+.src{margin:0 0 10px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--bg);font-size:13px}
+.tip{position:relative;display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--surface);font-size:12px;font-weight:700;cursor:help;margin-left:6px;vertical-align:middle}
+.tip .tipbox{display:none;position:absolute;left:24px;top:-6px;z-index:20;width:260px;padding:8px 10px;border-radius:4px;background:var(--ink);color:var(--surface);font-size:13px;font-weight:400;line-height:1.4;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.tip:hover .tipbox,.tip:focus .tipbox{display:block}
+#qualTip{width:340px}
+th .where{display:block;font-weight:400}
+.howread{margin:6px 0 12px;font-size:14px}.howread summary{font-weight:600;color:var(--accent)}
+.howread dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0 0}.howread dt{font-weight:600}.howread dd{margin:0}
+.price{margin:12px 0 0;padding:10px 12px;border:2px solid var(--accent);border-radius:6px;font-size:15px}
+.atab{width:100%;border-collapse:collapse;font-size:13px}.atab th,.atab td{border:1px solid var(--rule);padding:5px 7px;text-align:left;vertical-align:top}.atab thead th{background:var(--bg)}
+.contbox{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--rule)}
+.contbox .lbl{font-size:13px;color:var(--muted)}
+.contbox .val{font-size:22px;font-weight:700;color:var(--ink)}
+.contbox.raised{border-color:var(--warn);background:var(--warn-bg)}.contbox.raised .val{color:var(--warn)}
+</style>
+
+<header>
+  <h1>Project scoping calculator</h1>
+  <p>Describe what the client has, choose what's fixed (deadline, budget, quality or scope), and the calculator prices the options that respect it. Start from a template, adjust, then save the project as a file to reuse or share.</p>
+  <div class="toolbar">
+    <label>Project name<input type="text" data-bind="meta.name"></label>
+    <label>Start from a template
+      <select id="preset">
+        <option value="">Choose a template…</option>
+        <option value="blank">Blank project</option>
+        <option value="small">Small implementation, no migration</option>
+        <option value="medium">Medium migration</option>
+        <option value="complex">Complex legacy migration</option>
+        <option value="brightwater">Example: Brightwater Dental (simple route)</option>
+      </select></label>
+    <div class="btns">
+      <button type="button" data-action="applyPreset">Use template</button>
+      <button type="button" class="primary" data-action="save">Save project</button>
+      <button type="button" data-action="open">Open project</button>
+      <input type="file" id="fileIn" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+<div class="guide">
+<details open>
+<summary>How to fill this in (about 15 minutes)</summary>
+<ol>
+  <li><strong>Name the project and pick a template</strong> (top bar). Simple route: <em>Small implementation</em>. MRA route: the template matching the MRA size. For practice: <em>Example: Brightwater Dental</em>. Click <strong>Use template</strong>; it fills in the counts as a starting point.</li>
+  <li><strong>What's fixed for this client?</strong> Tick only what the client won't move on. No hard deadline on the scoping sheet? Untick the deadline. Leave the Advanced area closed.</li>
+  <li><strong>Calendar:</strong> set the likely kickoff date. Leave the rest unless you know better.</li>
+  <li><strong>What the client has:</strong> replace the template's counts with this client's. The blue line under each row says where to find the number (scoping sheet, Profiler or MRA output). Set <strong>legacy</strong> and <strong>record volume</strong> from the Profiler and part B of the route.</li>
+  <li><strong>Team and rates:</strong> check the people and day rates. Set these once in your master file, then leave them.</li>
+  <li><strong>Allowances and effort library:</strong> leave as they are unless you are calibrating the calculator. To price a finding WeDoCRM will fix (such as cleansing duplicates), open the effort library at the bottom of the page and <strong>Add a step</strong> with its hours.</li>
+  <li><strong>Read the result</strong> on the right: the recommended option, its cost and go-live date. Copy the range into the scoping sheet (simple route) or section 5 of the MRA output.</li>
+  <li><strong>Save project.</strong> The .json file goes in the handover pack; <em>Open project</em> reloads it later.</li>
+</ol>
+<div class="note">The hours in the effort library are starting examples, not yet calibrated against WeDoCRM's actual projects. Small projects currently come out high. Treat results as a range to sense-check, not a quote, until the library has been calibrated.</div>
+</details>
+</div>
+
+<main class="layout">
+<section aria-label="Inputs">
+
+  <fieldset>
+    <legend>What's fixed for this client?</legend>
+    <p class="src">From: scoping sheet page 1 (Deadline) and the client's budget, if they gave one.</p>
+    <p class="hint">Tick what the client won't move on. Options that break a fixed constraint are flagged, and the cheapest option that respects all of them is recommended.</p>
+    <div class="fixed-row">
+      <label class="check"><input type="checkbox" data-bind="fixed.deadlineOn"> Go-live deadline</label>
+      <div class="sub"><input type="date" data-bind="fixed.deadline" aria-label="Go-live deadline"></div>
+    </div>
+    <div class="fixed-row">
+      <label class="check"><input type="checkbox" data-bind="fixed.budgetOn"> Budget (£)</label>
+      <div class="sub"><input type="number" min="0" step="1000" data-bind="fixed.budget" aria-label="Budget"></div>
+    </div>
+    <div class="fixed-row">
+      <label class="check"><input type="checkbox" data-bind="fixed.scopeLocked"> All scope needed at go-live</label>
+      <div class="sub small hint" style="margin:0">If ticked, a phased plan doesn't count as meeting the deadline.</div>
+    </div>
+      <details class="adv" style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:600;color:var(--accent)">Advanced: show a cheaper option with fewer steps</summary>
+      <p class="hint" style="margin-top:8px">Only for a difficult budget conversation. Normally leave this closed: WeDoCRM prices at full quality. Choosing Yes adds a row to the options showing the price if some playbook steps were dropped, so the client can see what they would lose.</p>
+      <div class="route-choice" role="radiogroup" aria-label="Compare with fewer steps" style="display:grid;gap:6px;margin-top:4px">
+        <strong style="font-size:14px">Compare with a cheaper option?<span class="tip" tabindex="0" role="button" aria-label="What each level leaves out">?<span class="tipbox" id="qualTip"></span></span></strong>
+        <label style="color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center"><input type="radio" name="lower" value=""> No: full quality only (normal)</label>
+        <label style="color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center"><input type="radio" name="lower" value="standard"> Yes: add a Standard quality row (a few steps dropped)</label>
+        <label style="color:var(--ink);font-size:14px;display:flex;gap:8px;align-items:center"><input type="radio" name="lower" value="lean"> Yes: add a Lean quality row (many steps dropped, including trial migrations)</label>
+        <span class="where">The main price is always at full quality. The extra row is only for comparison.</span>
+      </div>
+    </details>
+</fieldset>
+
+  <fieldset>
+    <legend>Calendar</legend>
+    <p class="src">Used to work out the go-live date. Only the kickoff date usually needs changing.</p>
+    <div class="grid3">
+      <label>Kickoff<input type="date" data-bind="dates.kickoff"><span class="where">When the project would start: about 2 weeks after the SOW is signed</span></label>
+      <label>Leave and absence (%)<input type="number" min="0" max="50" step="1" data-bind="dates.leave"><span class="where">Team time lost to holidays and sickness. 8% is about 4 weeks a year</span></label>
+      <label>Hours in a working day<input type="number" min="1" max="12" step="0.5" data-bind="dates.hpd"><span class="where">Used to turn day rates into hourly rates</span></label>
+    </div>
+    <p class="hint" style="margin-top:12px"><strong>Client review at each gate.</strong> A gate (G) is a point where the client signs off one phase before the next starts. Enter the weeks the team waits for that sign-off. Small, responsive client: 0.5 to 1 week. Larger client or a committee: 1 to 2 weeks.</p>
+    <div class="grid3">
+      <label>G1: discovery sign-off<input type="number" min="0" step="0.5" data-bind="dates.rev1"><span class="where">Client agrees the findings from discovery</span></label>
+      <label>G2: blueprint sign-off<input type="number" min="0" step="0.5" data-bind="dates.rev2"><span class="where">Client approves the solution design</span></label>
+      <label>G3: UAT sign-off<input type="number" min="0" step="0.5" data-bind="dates.rev3"><span class="where">Client confirms testing passed and go-live can go ahead</span></label>
+    </div>
+    <details style="margin-top:12px">
+      <summary>Bank holidays and closures</summary>
+      <p class="hint">One date per line, YYYY-MM-DD. Defaults are England and Wales, 2027.</p>
+      <textarea data-bind="dates.holidays"></textarea>
+    </details>
+  </fieldset>
+
+  <fieldset>
+    <legend>What the client has</legend>
+    <p class="src">From: scoping sheet (both pages) and the Profiler summary. MRA route: also MRA output sections 1 and 2.</p>
+    <p class="hint">Counts that drive effort. "Later phase" is what you'd move out of the first go-live. Tick "Every phase" for counts that repeat rather than split, such as mock migrations.</p>
+    <div class="grid3" style="margin-bottom:12px">
+      <label>Tier
+        <select data-bind="meta.tier" id="tierSel">
+          <option value="small">Small</option><option value="medium">Medium</option><option value="complex">Complex</option>
+        </select></label>
+      <label>Legacy system
+        <select data-bind="factors.legacy" data-num>
+          <option value="1">Simple, clean (×1.0)</option>
+          <option value="1.5">Some customisation (×1.5)</option>
+          <option value="2.5">Heavily customised (×2.5)</option>
+        </select><span class="where">Part B question 1 and the Profiler's custom fields. Simple route: ×1.0</span></label>
+      <label>Record volume
+        <select data-bind="factors.volume" data-num>
+          <option value="1">Under 50k (×1.0)</option>
+          <option value="1.25">50k to 500k (×1.25)</option>
+          <option value="1.6">Over 500k (×1.6)</option>
+        </select><span class="where">Profiler summary: Volume factor. No data shared (5c): from the client's estimated record counts</span></label>
+    </div>
+    <div class="grid3" style="margin-bottom:12px">
+      <label>Client data shared for checking
+        <select data-bind="dataShared" id="dataSel">
+          <option value="all">All data shared</option>
+          <option value="some">Some data not shared (+10% contingency)</option>
+          <option value="none">No data shared (+15%, at least 25%)</option>
+        </select><span class="where">If the client refuses to share data, the price carries more risk, and a default set of data assumptions is added to "Scope assumptions" (thresholds to be agreed by management).</span></label>
+      <div style="grid-column:span 2;align-self:center"><span class="small" id="contNote"></span></div>
+    </div>
+    <table>
+      <thead><tr><th>Driver<span class="where">Hover ? for what the hours cover</span></th><th class="n">In scope<span class="where">Total; always fill in</span></th><th class="n">Later phase<span class="where">Phased option only; else 0</span></th><th class="c">Every phase<span class="where">Already set; leave</span></th><th></th></tr></thead>
+      <tbody id="driverRows"></tbody>
+    </table>
+    <div class="actions"><button type="button" data-action="addDriver">Add a driver</button><span class="where">Rarely needed. A new driver only changes the price once a step in the effort library uses it.</span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Team and rates</legend>
+    <p class="src">Set once in your master project file. Only change for a client if the team is different.</p>
+    <p class="hint">Hours per week each person can give this project, and their day rate. The rates built into the page are examples: if you host it publicly, keep real rates in your saved project files, not in the page.</p>
+    <table>
+      <thead><tr><th>Role</th><th class="n">Hours/week</th><th class="n">Day rate (£)</th><th></th></tr></thead>
+      <tbody id="teamRows"></tbody>
+    </table>
+    <div class="actions"><button type="button" data-action="addRole">Add a role</button></div>
+    <p class="hint" style="margin-top:14px">If you add people to hit a deadline:</p>
+    <div class="grid2">
+      <label>Hours/week per added person<input type="number" min="1" step="1" data-bind="extra.hours"></label>
+      <label>Day rate per added person (£)<input type="number" min="0" step="10" data-bind="extra.rate"></label>
+      <label>Ramp-up hours per added person<input type="number" min="0" step="1" data-bind="extra.ramp"></label>
+      <label>Coordination overhead on added work (%)<input type="number" min="0" step="1" data-bind="extra.coord"></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Allowances</legend>
+    <div class="grid3">
+      <label>Extra project management (%)<input type="number" min="0" step="1" data-bind="pct.pm"><span class="where">Usually 0: project management is now priced as named steps (playbook 2)</span></label>
+      <label>Base contingency (%)<input type="number" min="0" step="1" data-bind="pct.contingency" id="contIn"><span class="where">Set by the tier: Small 10, Medium 15, Complex 25</span></label>
+      <div class="contbox" aria-live="polite"><span class="lbl">Contingency used in the price</span><span class="val" id="contUsed">–</span><span class="where" id="contWhy"></span></div>
+      <label>Defect fixing, % of G3<input type="number" min="0" step="1" data-bind="pct.defect"></label>
+      <label>Fixed effort repeated in a later phase (%)<input type="number" min="0" step="1" data-bind="pct.reentry"></label>
+      <label>Regression testing, % of later G3<input type="number" min="0" step="1" data-bind="pct.regression"></label>
+    </div>
+    <p class="hint" style="margin-top:8px">Changing the tier resets the base contingency. If the client has not shared all their data ("What the client has"), the contingency used in the price is raised automatically: +10 points if some data is missing, +15 points (at least 25%) if none was shared.</p>
+  </fieldset>
+
+
+</section>
+
+<section class="results" aria-label="Results" aria-live="polite">
+  <div class="panel">
+    <h2>Price and delivery options</h2>
+    <p class="lede">Each row is a way to deliver this project. <strong>Standard pace</strong> is always shown. Other options appear only when something you ticked in "What's fixed" (a deadline, a budget, phasing or quality) makes them relevant.</p>
+    <details class="howread"><summary>How to read this</summary><dl>
+      <dt>Standard pace</dt><dd>Your normal team at its normal pace, full scope.</dd>
+      <dt>Accelerated</dt><dd>Extra people added to hit a fixed deadline. Costs more.</dd>
+      <dt>Phased</dt><dd>Some scope moved to a later phase (from the "Later phase" column).</dd>
+      <dt>Lower quality</dt><dd>Fewer playbook steps. Only shown if quality isn't fixed.</dd>
+      <dt>Go-live</dt><dd>The date the client would go live, allowing for gates and holidays.</dd>
+      <dt>vs standard</dt><dd>How much more or less than Standard pace.</dd>
+      <dt>✓ and ✗ tags</dt><dd>Whether the option respects each thing you fixed.</dd>
+      <dt>Recommended</dt><dd>The cheapest option with every tag ✓.</dd>
+      <dt>Price to use</dt><dd>The box under the table: the range to copy into the scoping sheet or the MRA output.</dd></dl></details>
+    <p class="lede" id="lede"></p>
+    <div class="tl" id="timeline"></div>
+    <table class="summary">
+      <thead><tr><th>Option</th><th>Go-live</th><th class="n">Cost</th><th class="n">vs standard</th><th>Fixed constraints</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table>
+    <div id="verdict"></div>
+    <div class="actions">
+      <button type="button" class="primary" data-action="copy">Copy options table</button>
+      <span class="status" id="copyStatus"></span>
+    </div>
+    <ul class="warnings" id="warnings"></ul>
+  </div>
+
+  <div class="panel">
+    <h2>Scope assumptions</h2>
+    <p class="lede">These come from the counts that are estimates or set by policy, such as journeys and hypercare weeks. They are different from the Profiler's data findings. Paste them into box B, <em>Scope assumptions</em>, on page 3 of the scoping sheet (MRA route: section 6 of the MRA output).</p>
+    <table class="atab"><thead><tr><th>Type</th><th>What</th><th>How it is handled</th></tr></thead><tbody id="assume"></tbody></table>
+    <div class="actions"><button type="button" data-action="copyAssume">Copy as a table</button><span class="where">To paste: delete the empty table in box B, click where it was, and paste.</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Calendar and capacity</h2>
+    <dl class="figs" id="figs"></dl>
+  </div>
+
+  <div class="panel">
+    <h2>Effort by gate</h2>
+    <p class="lede" id="breakLede"></p>
+    <table><thead><tr><th>Gate</th><th class="n">Full scope</th><th class="n">Phase 1</th><th class="n">Later phase</th></tr></thead>
+      <tbody id="breakdown"></tbody></table>
+    <div class="actions">
+      <button type="button" data-action="csv">Download estimate (CSV)</button>
+      <button type="button" data-action="tasks">Download task list for ClickUp (CSV)</button>
+    </div>
+  </div>
+</section>
+</main>
+<section class="libwrap" aria-label="Effort library">
+  <fieldset>
+    <legend>Effort library</legend>
+    <p class="src">The hours behind the price: one row per playbook step, matching the delivery metadata in the <a href="https://docs.google.com/document/d/1Y8STuRlbOO5DqTBBLoo0rp6aeWNla-Xmbu7_mw_n1y8/edit" target="_blank" rel="noopener">HubSpot CRM Implementation Playbook</a>. You only edit this to calibrate the calculator (set once in your master file) or to add a step for one client, such as cleansing their duplicates.</p>
+    <p class="hint">Read each row as a sentence: <em>"Hub configuration takes <strong>16 h</strong> for <strong>each hub</strong>, in <strong>G3</strong>, at every quality level."</em> The last column shows what that row adds to <strong>this</strong> project, before project management and contingency.</p>
+    <details>
+      <summary>Show and edit the effort library</summary>
+      <div class="scroll" style="margin-top:10px">
+        <table class="lib">
+          <thead><tr>
+            <th style="width:28%">Step</th>
+            <th class="n" style="width:8%">Hours<span class="tip" tabindex="0">?<span class="tipbox">Hours for one unit of this step. This is the number to change when calibrating.</span></span></th>
+            <th style="width:16%">For each<span class="tip" tabindex="0">?<span class="tipbox">What one unit is: a count from "What the client has" (such as each hub), or "Once per phase" for fixed effort every project has whatever its size.</span></span></th>
+            <th style="width:12%">Also × by<span class="tip" tabindex="0">?<span class="tipbox">Optional second count to multiply by. Used for trial loads: each data source × each mock migration.</span></span></th>
+            <th style="width:9%">Scaled by<span class="tip" tabindex="0">?<span class="tipbox">Legacy and volume factors from "What the client has". Used for steps that take longer with messy or large data.</span></span></th>
+            <th style="width:11%">Included at<span class="tip" tabindex="0">?<span class="tipbox">The lowest quality level that includes this step. "All levels" steps are always priced.</span></span></th>
+            <th style="width:7%">Playbook<span class="tip" tabindex="0">?<span class="tipbox">The playbook section this step comes from. Click the link to open the playbook. Edit the number if the playbook is renumbered.</span></span></th>
+            <th class="n" style="width:8%">This project</th>
+            <th style="width:4%"></th></tr></thead>
+          <tbody id="itemRows"></tbody>
+        </table>
+      </div>
+      <div class="actions"><button type="button" data-action="addItem">Add a step</button><span class="where">New steps are added to G3. Change the gate with the Gate control in the row.</span></div>
+    </details>
+  </fieldset>
+</section>
+
+
+<script>
+/* ================= defaults and templates ================= */
+const GATES=[['g1','G1 discovery'],['g2','G2 solution design'],['g3','G3 build and UAT'],['g4pre','G4 go-live prep'],['g4post','G4 after go-live']];
+const GATE_NAME=Object.fromEntries(GATES);
+const LEVELS={lean:0,standard:1,full:2};
+const LEVEL_NAME={lean:'Lean',standard:'Standard',full:'Full'};
+const TIER_CONT={small:10,medium:15,complex:25};
+const HOLIDAYS_2027='2027-01-01\n2027-03-26\n2027-03-29\n2027-05-03\n2027-05-31\n2027-08-30\n2027-12-27\n2027-12-28';
+
+const DRIVERS=[
+  ['depts','Departments in discovery'],['journeys','Process journeys'],['users','HubSpot users'],['brands','Brands'],
+  ['hubs','Hubs in scope'],['objects','Custom objects'],['sources','Data sources to migrate'],['mkt','Marketplace integrations'],
+  ['cust','Custom integrations'],['dash','Dashboards'],['groups','Training groups (roles)'],['mocks','Mock migrations',true],['hyper','Hypercare weeks',true],['rounds','As-is review rounds',true],
+  ['weeks','Project weeks'],['changes','Change requests (allowance)'],['later_rel','Releases after the first'],['agents','AI agents to configure'],
+  ['f_sso','SSO and user provisioning'],['f_leadscore','Lead scoring'],['f_social','Social and ads tools'],['f_forecast','Forecasting'],['f_sla','SLAs'],
+  ['f_kb','Knowledge base and support portal'],['f_datastudio','Data Studio'],['f_billing','Invoices and billing portal'],['f_ai','AI and agents setup'],
+  ['f_layer','Shared integration layer'],['f_access','Accessibility testing (WCAG 2.2 AA)'],
+];
+// [step, gate, hours, per, per2, factor, from-quality]
+const PLAYBOOK_URL='https://docs.google.com/document/d/1Y8STuRlbOO5DqTBBLoo0rp6aeWNla-Xmbu7_mw_n1y8/edit';
+// [step, gate, hours, per, per2, factor, from-quality, playbook section]
+const LIBRARY=[
+  ['Kickoff meeting','g1',4,'phase','','none','lean','2.1'],
+  ['Project plan and schedule','g1',6,'phase','','none','lean','2.2'],
+  ['Discovery base: goals, stakeholders, metrics, scope, risks','g1',24,'phase','','none','lean','3.1–3.6'],
+  ['Department workshop: prep, run, write-up','g1',8,'depts','','none','lean','3.2–3.3'],
+  ['Capture requirements and acceptance criteria','g1',1.5,'journeys','','none','lean','3.7'],
+  ['As-is journeys: first draft in the Process Review app','g1',1.5,'journeys','','none','standard','4.7.1'],
+  ['As-is review round: read comments, update journeys','g1',1,'journeys','rounds','none','standard','4.7.2'],
+  ['Department review session','g1',2,'depts','','none','standard','4.7.3'],
+  ['As-is sign-off','g1',3,'phase','','none','standard','4.7.4'],
+  ['Data source audit','g1',3,'sources','','legacy','lean','9.1'],
+  ['Integration audit, marketplace','g1',2,'mkt','','none','lean','11.1'],
+  ['Integration audit, custom','g1',2,'cust','','none','lean','11.1'],
+  ['Price the rest of the project (SOW 2) at the end of discovery','g1',4,'phase','','none','lean','3.8'],
+  ['Solution Design base: scope, traceability matrix, sign-off','g2',8,'phase','','none','lean','5.1–5.4, 5.6'],
+  ['Solution Design per journey: to-be design and automation','g2',4,'journeys','','none','lean','5.2'],
+  ['Re-check the estimate before build','g2',2,'phase','','none','lean','5.5'],
+  ['Hub design','g2',8,'hubs','','none','lean','5.3, 12'],
+  ['Custom object design','g2',6,'objects','','none','lean','8.1–8.4'],
+  ['Data protection and compliance','g2',6,'phase','','none','lean','7.7'],
+  ['Migration approach','g2',4,'phase','','none','lean','10.1'],
+  ['Field mapping','g2',6,'sources','','legacy','lean','9.3'],
+  ['Marketplace sync design','g2',3,'mkt','','none','standard','11.2–11.3'],
+  ['Custom integration spec','g2',12,'cust','','none','lean','11.5.2'],
+  ['Dashboard definition','g2',1.5,'dash','','none','standard','14.1'],
+  ['Release planning','g2',4,'phase','','none','lean','17.1'],
+  ['Account, users, teams, permissions base','g3',16,'phase','','none','lean','6, 7'],
+  ['User setup: seats, inbox, calendar','g3',0.25,'users','','none','lean','7.2–7.6'],
+  ['SSO and user provisioning','g3',8,'f_sso','','none','lean','7.2.1'],
+  ['Brand setup: domains, Brand Kit, subscriptions','g3',6,'brands','','none','lean','6.2–6.4'],
+  ['Hub configuration','g3',16,'hubs','','none','lean','12.1–12.6'],
+  ['Lead scoring','g3',6,'f_leadscore','','none','lean','12.1.5'],
+  ['Social and ads tools','g3',6,'f_social','','none','lean','12.1.6'],
+  ['Forecasting','g3',4,'f_forecast','','none','lean','12.2.4'],
+  ['SLAs','g3',4,'f_sla','','none','lean','12.3.4'],
+  ['Knowledge base and support portal','g3',12,'f_kb','','none','lean','12.3.5'],
+  ['Data Studio','g3',8,'f_datastudio','','none','lean','12.5.4'],
+  ['Invoices and billing portal','g3',8,'f_billing','','none','lean','12.6.4'],
+  ['AI settings, permissions and credit controls','g3',4,'f_ai','','none','lean','12.7.1–12.7.2'],
+  ['Configure each AI agent','g3',8,'agents','','none','lean','12.7.3–12.7.4'],
+  ['Custom object build','g3',10,'objects','','none','lean','8'],
+  ['Pipelines, workflows, routing','g3',8,'journeys','','none','lean','12, 13'],
+  ['Migration build: transforms, legacy IDs, associations','g3',10,'sources','','both','lean','10.2'],
+  ['Trial migration: run, reconcile, report','g3',8,'mocks','','none','standard','10.3'],
+  ['Trial migration load per source','g3',4,'sources','mocks','volume','standard','10.3'],
+  ['Marketplace integration setup and test','g3',8,'mkt','','none','lean','11.4, 11.6'],
+  ['Custom integration build and test','g3',40,'cust','','none','lean','11.5–11.6'],
+  ['Shared integration layer and monitoring','g3',24,'f_layer','','none','lean','11.7'],
+  ['Integration layer: connect each custom integration','g3',4,'cust','f_layer','none','lean','11.7'],
+  ['Dashboard build','g3',3,'dash','','none','lean','14.2–14.3'],
+  ['Attribution and KPI validation','g3',8,'phase','','none','full','14.4–14.5'],
+  ['Test environments','g3',6,'phase','','none','lean','15.1'],
+  ['System testing per journey','g3',2,'journeys','','none','lean','15.2'],
+  ['Integration testing per custom integration','g3',4,'cust','','none','lean','15.2'],
+  ['Accessibility testing (WCAG 2.2 AA)','g3',12,'f_access','','none','lean','15.3'],
+  ['Regression testing per later release','g3',8,'later_rel','','none','standard','15.6'],
+  ['UAT base: scenarios, sessions, sign-off','g3',16,'phase','','none','lean','15.4'],
+  ['UAT script per journey','g3',3,'journeys','','none','standard','15.4.1'],
+  ['Change and communications plan','g3',4,'phase','','none','lean','16.1'],
+  ['Gate reviews, all phases (4 per project)','g3',6,'phase','','none','lean','0.1'],
+  ['RAID log, status reports and time tracking, all phases','g3',2,'weeks','','none','lean','2.3, 2.4, 2.6'],
+  ['Change requests: estimate and approval','g3',1.5,'changes','','none','lean','2.5'],
+  ['Administrator and super-user training','g4pre',8,'phase','','none','lean','16.2'],
+  ['Training materials','g4pre',12,'phase','','none','lean','16.3'],
+  ['Training session per group','g4pre',6,'groups','','none','lean','16.3'],
+  ['Training readiness check','g4pre',2,'phase','','none','standard','16.4'],
+  ['Go-live readiness and go-live','g4pre',8,'phase','','none','lean','17.2–17.3'],
+  ['Go-live per later release','g4pre',8,'later_rel','','none','lean','17.4'],
+  ['Cutover base: freeze, final load, go/no-go','g4pre',16,'phase','','none','lean','10.4'],
+  ['Cutover per data source: delta load, checks','g4pre',3,'sources','','volume','lean','10.4'],
+  ['Decommission the old system','g4pre',2,'phase','','none','lean','10.5'],
+  ['Final configuration document base','g4pre',16,'phase','','none','full','20.6'],
+  ['Final configuration document per hub','g4pre',4,'hubs','','none','full','20.6'],
+  ['Hypercare support','g4post',12,'hyper','','none','standard','18.1'],
+  ['Handover to support','g4post',4,'phase','','none','lean','18.3'],
+  ['Close-out review and CSAT','g4post',4,'phase','','none','standard','18.4'],
+  ['Compare actual hours with the estimate','g4post',1,'phase','','none','lean','18.5'],
+];
+const PRESETS={
+  blank:{tier:'medium',legacy:1,volume:1,q:{}},
+  small:{tier:'small',legacy:1,volume:1,q:{depts:[3,0],journeys:[4,0],users:[10,0],brands:[1,0],hubs:[1,0],objects:[0,0],sources:[1,0],mkt:[1,0],cust:[0,0],dash:[3,0],groups:[2,0],mocks:[1,0],hyper:[2,0],rounds:[1,0],changes:[2,0]}},
+  medium:{tier:'medium',legacy:1.5,volume:1.25,q:{depts:[6,0],journeys:[10,3],users:[40,0],brands:[1,0],hubs:[3,1],objects:[2,1],sources:[5,2],mkt:[2,1],cust:[1,1],dash:[6,2],groups:[4,1],mocks:[2,0],hyper:[3,0],rounds:[2,0],changes:[4,0],later_rel:[1,0],f_sso:[1,0]}},
+  brightwater:{tier:'small',legacy:1,volume:1,deadlineOff:true,name:'Brightwater Dental',q:{depts:[2,0],journeys:[4,0],users:[12,0],brands:[1,0],hubs:[2,0],objects:[0,0],sources:[1,0],mkt:[1,0],cust:[0,0],dash:[3,0],groups:[2,0],mocks:[2,0],hyper:[2,0],rounds:[1,0],changes:[2,0]}},
+  complex:{tier:'complex',legacy:2.5,volume:1.6,q:{depts:[9,0],journeys:[14,5],users:[80,0],brands:[3,1],hubs:[3,1],objects:[4,2],sources:[10,4],mkt:[3,1],cust:[3,2],dash:[12,4],groups:[7,2],mocks:[3,0],hyper:[4,0],rounds:[2,0],changes:[6,0],later_rel:[1,0],f_sso:[1,0],f_layer:[1,0]}},
+};
+const uid=()=>'x'+Math.random().toString(36).slice(2,9);
+function defaultState(){
+  return {
+    version:2,
+    meta:{name:'New project',tier:'medium'},
+    fixed:{deadlineOn:true,deadline:'2027-06-30',budgetOn:false,budget:120000,qualityLocked:true,scopeLocked:false},
+    quality:'full',
+    dates:{kickoff:'2027-01-11',leave:8,hpd:7.5,rev1:1,rev2:2,rev3:1,holidays:HOLIDAYS_2027},
+    factors:{legacy:1.5,volume:1.25},
+    dataShared:'all',
+    pct:{pm:0,contingency:15,defect:15,reentry:50,regression:10},
+    team:[{role:'Project manager',h:10,rate:650},{role:'Solutions architect',h:20,rate:750},{role:'HubSpot consultant',h:20,rate:600},{role:'Developer',h:8,rate:700}],
+    extra:{hours:30,rate:700,ramp:15,coord:15},
+    drivers:DRIVERS.map(([id,name,rep])=>{const v=PRESETS.medium.q[id]||[0,0];return {id,name,qty:v[0],later:v[1],repeat:!!rep}}),
+    items:LIBRARY.map(([name,gate,hours,per,per2,factor,quality,ref])=>({id:uid(),name,gate,hours,per,per2,factor,quality,ref:ref||''})),
+  };
+}
+let S=defaultState();
+
+/* ================= helpers ================= */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gbp=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0});
+const money=v=>gbp.format(Math.round(v/100)*100);
+const hrs=v=>Math.round(v).toLocaleString('en-GB');
+const N=v=>{const x=parseFloat(v);return isNaN(x)?0:x};
+function getPath(o,p){return p.split('.').reduce((a,k)=>a==null?a:a[k],o)}
+function setPath(o,p,v){const ks=p.split('.');const last=ks.pop();const t=ks.reduce((a,k)=>a[k],o);t[last]=v}
+const D=s=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return null;const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
+const iso=d=>d.toISOString().slice(0,10);
+const fmt=d=>d?d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'–';
+const nextDay=d=>{const t=new Date(d);t.setUTCDate(t.getUTCDate()+1);return t};
+const isWork=(d,hol)=>{const w=d.getUTCDay();return w>0&&w<6&&!hol.has(iso(d))};
+function workdays(a,b,hol){let n=0;for(let t=new Date(a);t<=b;t.setUTCDate(t.getUTCDate()+1))if(isWork(t,hol))n++;return n}
+function addWorkdays(a,n,hol){let t=new Date(a),c=0;if(n<=0)return t;for(let i=0;i<6000;i++){if(isWork(t,hol)&&++c>=n)return t;t.setUTCDate(t.getUTCDate()+1)}return t}
+
+/* ================= render inputs ================= */
+function driverOptions(sel,allowPhase,allowNone){
+  let o='';
+  if(allowNone)o+=`<option value="" ${!sel?'selected':''}>–</option>`;
+  if(allowPhase)o+=`<option value="phase" ${sel==='phase'?'selected':''}>Each phase</option>`;
+  S.drivers.forEach(d=>o+=`<option value="${d.id}" ${sel===d.id?'selected':''}>${esc(d.name)}</option>`);
+  return o;
+}
+const DKIND={weeks:'estimate',changes:'policy',later_rel:'known',agents:'known',f_sso:'feature',f_leadscore:'feature',f_social:'feature',f_forecast:'feature',f_sla:'feature',f_kb:'feature',f_datastudio:'feature',f_billing:'feature',f_ai:'feature',f_layer:'feature',f_access:'feature',depts:'known',journeys:'estimate',users:'known',brands:'known',hubs:'known',objects:'estimate',sources:'known',mkt:'known',cust:'known',dash:'estimate',groups:'estimate',mocks:'policy',hyper:'policy',rounds:'policy'};
+const KIND_TXT={known:'Known now',estimate:'Estimate',policy:'Policy',feature:'Optional feature: 1 = in scope'};
+const AUTO={journeys:d=>2*d,groups:d=>d,weeks:()=>0};   // weeks is worked out from the timeline, not from departments   // estimates worked out from the department count
+const DHELP={weeks:'Auto: kickoff to go-live from the timeline; overwrite if you know better',changes:'How many change requests to allow for handling (not the change work itself): 2 small, 4–6 larger',
+ later_rel:'Scoping sheet: releases after the first go-live (usually 0)',agents:'Scoping sheet: AI agents in scope (e.g. Customer Agent)',
+ f_sso:'1 if the client uses an identity provider (Professional and above)',f_leadscore:'1 if lead scoring is in scope',f_social:'1 if social or ads tools are in scope',
+ f_forecast:'1 if forecasting is in scope',f_sla:'1 if service SLAs are in scope',f_kb:'1 if a knowledge base or support portal is in scope',
+ f_datastudio:'1 if external data is brought in with Data Studio',f_billing:'1 if invoices or the billing portal are in scope',f_ai:'1 if AI or agents are in scope',
+ f_layer:'1 when there are 2 or more custom integrations',f_access:'1 if accessibility testing is required (often public sector)',depts:'Scoping sheet: teams in "Hubs, teams and users"',journeys:'Not known until discovery. Auto: 2 per department; overwrite if you know better',
+ users:'Scoping sheet: Hubs, teams and users',brands:'Scoping sheet; usually 1',hubs:'Scoping sheet: Hubs, teams and users',
+ objects:'MRA output (HubSpot fit); simple route: usually 0',
+ rounds:'How many times the client reviews the journeys in the Process Review app: 1 small, 2 larger',sources:'Scoping sheet: Systems holding customer data (systems, not files)',
+ mkt:'Scoping sheet: Integrations with a ready-made connector',cust:'Scoping sheet: Integrations needing custom work; simple route: 0',
+ dash:'Rough guess on the call; 3 for a small project if unsure',groups:'Auto: 1 per department; overwrite if some teams train together',
+ mocks:'Trial migrations: 2 at full quality',hyper:'Support weeks after go-live: 2 small, 3–4 larger'};
+const DCOVER={weeks:'Weekly RAID log review, status note and time tracking (playbook 2.3, 2.4, 2.6).',changes:'Estimating, recording and getting approval for each change request (2.5). The change work itself is priced separately.',
+ later_rel:'Regression testing and a further go-live for each release after the first (15.6, 17.4).',agents:'Configure, test and hand over each AI agent (12.7.3–12.7.4).',
+ f_sso:'SSO and SCIM user provisioning (7.2.1).',f_leadscore:'Build and validate lead scores (12.1.5).',f_social:'Connect social and ad accounts, lead syncing and pixels (12.1.6).',
+ f_forecast:'Forecast settings, goals and validation (12.2.4).',f_sla:'Help desk SLA goals, fallback and reports (12.3.4).',f_kb:'Knowledge base set-up and the support portal (12.3.5).',
+ f_datastudio:'Connect external sources and build datasets (12.5.4).',f_billing:'Invoice settings, sales tax and the billing portal (12.6.4).',f_ai:'AI settings, permissions and credit controls (12.7.1–12.7.2).',
+ f_layer:'Shared authentication, logging, retries, monitoring and runbook (11.7).',f_access:'WCAG 2.2 AA testing of forms, pages and emails (15.3).',depts:'One discovery workshop per team: prepare, run, write up.',journeys:'Map how the process works today, design it in HubSpot, build it (pipelines, workflows, routing) and write a test script.',
+ users:'Seat, inbox and calendar set-up for each user.',brands:'Domain, branding and email subscription set-up for each brand.',hubs:'Design, configure and document each hub.',
+ objects:'Design and build each custom object, with its properties and associations.',sources:'Audit, field mapping, migration build, trial loads and cutover for each data source.',
+ mkt:'Audit, sync design, set-up and testing of each ready-made connector.',cust:'Specification, build and testing of each custom integration.',
+ dash:'Define and build each dashboard.',groups:'Prepare and run a training session for each group.',mocks:'Each full trial migration: run, reconcile and report, plus load time per data source.',hyper:'Support hours for each week after go-live.',rounds:'Each round: read the client\'s comments and update every journey.'};
+function hoursEach(id){
+  const F={none:1,legacy:S.factors.legacy,volume:S.factors.volume,both:S.factors.legacy*S.factors.volume};
+  const lvl={lean:0,standard:1,full:2}; let h=0;
+  S.items.forEach(it=>{ if(lvl[S.quality]<lvl[it.quality])return; const f=F[it.factor]||1;
+    if(it.per===id)h+=N(it.hours)*f*(it.per2?Math.max(0,N((S.drivers.find(d=>d.id===it.per2)||{}).qty)):1);
+    else if(it.per2===id)h+=N(it.hours)*f*Math.max(0,N((S.drivers.find(d=>d.id===it.per)||{}).qty)); });
+  return h<1?Math.round(h*100)/100:Math.round(h*10)/10;
+}
+function applyAuto(updateInputs){
+  const dep=S.drivers.find(d=>d.id==='depts'); if(!dep)return;
+  S.drivers.forEach((d,i)=>{ if(d.id==='weeks')return; if(AUTO[d.id]&&d.auto!==false){ d.qty=AUTO[d.id](Math.max(0,N(dep.qty)));
+    if(updateInputs){const inp=document.querySelector(`[data-bind="drivers.${i}.qty"]`); if(inp)inp.value=d.qty;} } });
+}
+function renderDrivers(){
+  $('driverRows').innerHTML=S.drivers.map((d,i)=>`<tr>
+    <td>${DKIND[d.id]?`<span class="kind k-${DKIND[d.id]}">${KIND_TXT[DKIND[d.id]]}${AUTO[d.id]&&d.auto!==false?' (auto)':''}</span>`:''}<input type="text" data-bind="drivers.${i}.name" value="${esc(d.name)}" aria-label="Driver name" data-rerender="items"><div class="where">${esc(DHELP[d.id]||'')}${`<span class="tip" tabindex="0" role="button" aria-label="What the hours cover">?<span class="tipbox">${esc(DCOVER[d.id]||'Hours from any effort library step linked to this driver.')}<br><br><strong>About <span class="hrs" data-id="${d.id}">${hoursEach(d.id)}</span> h each</strong> with the current effort library and factors, before project management and contingency.</span></span>`}</div></td>
+    <td><input type="number" min="0" step="1" data-bind="drivers.${i}.qty" value="${d.qty}" aria-label="${esc(d.name)} in scope">${AUTO[d.id]&&d.auto===false?`<button type="button" class="link" data-action="reauto" data-i="${i}" style="font-size:12px;display:block;margin-left:auto">↺ use estimate</button>`:''}</td>
+    <td><input type="number" min="0" step="1" data-bind="drivers.${i}.later" value="${d.later}" aria-label="${esc(d.name)} later phase" ${d.repeat?'disabled':''}></td>
+    <td class="c"><input type="checkbox" data-bind="drivers.${i}.repeat" ${d.repeat?'checked':''} aria-label="${esc(d.name)} repeats every phase" data-rerender="drivers"></td>
+    <td><button type="button" class="link" data-action="removeDriver" data-i="${i}">Remove</button></td></tr>`).join('');
+}
+function renderTeam(){
+  $('teamRows').innerHTML=S.team.map((t,i)=>`<tr>
+    <td><input type="text" data-bind="team.${i}.role" value="${esc(t.role)}" aria-label="Role"></td>
+    <td><input type="number" min="0" step="1" data-bind="team.${i}.h" value="${t.h}" aria-label="Hours per week"></td>
+    <td><input type="number" min="0" step="10" data-bind="team.${i}.rate" value="${t.rate}" aria-label="Day rate"></td>
+    <td><button type="button" class="link" data-action="removeRole" data-i="${i}">Remove</button></td></tr>`).join('');
+}
+function itemHours(it){
+  if(LEVELS[S.quality]<LEVELS[it.quality])return null;
+  const F={none:1,legacy:S.factors.legacy,volume:S.factors.volume,both:S.factors.legacy*S.factors.volume};
+  let q=it.per==='phase'?1:val(it.per,'full'); if(it.per2)q*=val(it.per2,'full');
+  return N(it.hours)*q*(F[it.factor]||1);
+}
+const LEVEL_TXT={lean:'All levels',standard:'Standard, Full',full:'Full only'};
+function renderItems(){
+  let html='';
+  GATES.forEach(([g,gl])=>{
+    html+=`<tr class="gatehead"><td colspan="9">${gl}<span class="gtot" data-g="${g}"></span></td></tr>`;
+    S.items.forEach((it,i)=>{ if(it.gate!==g)return;
+      html+=`<tr>
+      <td><textarea class="name" rows="2" data-bind="items.${i}.name" aria-label="Step name">${esc(it.name)}</textarea>
+        <select class="gsel" data-bind="items.${i}.gate" data-rerender="items" aria-label="Gate">${GATES.map(([k,l])=>`<option value="${k}" ${k===it.gate?'selected':''}>Gate: ${l.split(' ')[0]}</option>`).join('')}</select></td>
+      <td><input type="number" min="0" step="0.25" data-bind="items.${i}.hours" value="${it.hours}" aria-label="Hours"></td>
+      <td><select data-bind="items.${i}.per" aria-label="For each">${driverOptions(it.per,true,false).replace('>Each phase<','>Once per phase (fixed)<')}</select></td>
+      <td><select data-bind="items.${i}.per2" aria-label="Also multiplied by">${driverOptions(it.per2,false,true).replace('>–<','>Nothing<')}</select></td>
+      <td><select data-bind="items.${i}.factor" aria-label="Scaled by">${[['none','Nothing'],['legacy','Legacy'],['volume','Volume'],['both','Both']].map(([k,l])=>`<option value="${k}" ${k===it.factor?'selected':''}>${l}</option>`).join('')}</select></td>
+      <td><select data-bind="items.${i}.quality" aria-label="Included at">${Object.keys(LEVELS).map(k=>`<option value="${k}" ${k===it.quality?'selected':''}>${LEVEL_TXT[k]}</option>`).join('')}</select></td>
+      <td><input type="text" class="ref" data-bind="items.${i}.ref" value="${esc(it.ref||'')}" aria-label="Playbook section" style="width:100%;font-size:12px"><a href="${PLAYBOOK_URL}" target="_blank" rel="noopener" class="where" style="display:block">Open</a></td>
+      <td class="n"><span class="ih" data-ih="${i}"></span></td>
+      <td><button type="button" class="link" data-action="removeItem" data-i="${i}" aria-label="Remove step">✕</button></td></tr>`;
+    });
+  });
+  $('itemRows').innerHTML=html;
+  updateItemHours();
+  updateAssume();
+}
+function updateItemHours(){
+  const tot={};
+  document.querySelectorAll('[data-ih]').forEach(el=>{const it=S.items[+el.dataset.ih];if(!it)return;const h=itemHours(it);
+    if(h==null){el.textContent='Not priced';el.className='ih off'}else{el.textContent=(Math.round(h*10)/10)+' h';el.className=h>0?'ih':'ih off';tot[it.gate]=(tot[it.gate]||0)+h}});
+  document.querySelectorAll('.gtot').forEach(el=>el.textContent=`${Math.round(tot[el.dataset.g]||0)} h for this project, before defect fixing, project management and contingency`);
+}
+function renderScalars(){
+  document.querySelectorAll('[data-bind]').forEach(el=>{
+    if(el.closest('#driverRows,#teamRows,#itemRows'))return;
+    const v=getPath(S,el.dataset.bind);
+    if(el.type==='checkbox')el.checked=!!v; else el.value=v??'';
+  });
+}
+function renderAll(){if(!S.dataShared)S.dataShared='all';renderScalars();S.quality='full';{const v=S.fixed.qualityLocked?'':(S.lowerLevel||'standard');const r=document.querySelector(`input[name=lower][value="${v}"]`);if(r)r.checked=true;}renderDrivers();renderTeam();renderItems();compute()}
+
+/* ================= events ================= */
+function readEl(el){
+  if(el.type==='checkbox')return el.checked;
+  if(el.type==='number'||'num' in el.dataset)return N(el.value);
+  return el.value;
+}
+document.addEventListener('input',e=>{
+  const el=e.target; if(!el.dataset||!el.dataset.bind)return;
+  setPath(S,el.dataset.bind,readEl(el));
+  const m=el.dataset.bind.match(/^drivers\.(\d+)\.qty$/);
+  if(m){const d=S.drivers[+m[1]];
+    if(AUTO[d.id]){d.auto=false;}
+    if(d.id==='depts')applyAuto(true);}
+  if(el.id==='tierSel'){S.pct.contingency=TIER_CONT[el.value];$('contIn').value=S.pct.contingency}
+  compute();
+});
+document.addEventListener('change',e=>{
+  {const m=(e.target.dataset&&e.target.dataset.bind||'').match(/^drivers\.(\d+)\.qty$/); if(m&&(AUTO[S.drivers[+m[1]].id]||S.drivers[+m[1]].id==='depts')){renderDrivers();compute();return}}
+  if(e.target.name==='lower'){S.lowerLevel=e.target.value||'';S.fixed.qualityLocked=!e.target.value;compute();return}
+  const r=e.target.dataset&&e.target.dataset.rerender;
+  if(r==='items')renderItems();
+  if(r==='drivers'){renderDrivers();compute()}
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-action]'); if(!b)return;
+  const i=+b.dataset.i, a=b.dataset.action;
+  if(a==='reauto'){S.drivers[i].auto=true;applyAuto(false);renderDrivers()}
+  if(a==='addDriver'){S.drivers.push({id:uid(),name:'New driver',qty:0,later:0,repeat:false});renderDrivers();renderItems()}
+  if(a==='removeDriver'){const id=S.drivers[i].id;S.drivers.splice(i,1);S.items.forEach(it=>{if(it.per===id)it.per='phase';if(it.per2===id)it.per2=''});renderDrivers();renderItems()}
+  if(a==='addRole'){S.team.push({role:'New role',h:0,rate:0});renderTeam()}
+  if(a==='removeRole'){S.team.splice(i,1);renderTeam()}
+  if(a==='addItem'){S.items.push({id:uid(),name:'New step',gate:'g3',hours:0,per:'phase',per2:'',factor:'none',quality:'lean'});renderItems()}
+  if(a==='removeItem'){S.items.splice(i,1);renderItems()}
+  if(a==='applyPreset')applyPreset($('preset').value);
+  if(a==='save')saveProject();
+  if(a==='open')$('fileIn').click();
+  if(a==='copy')copySummary();
+  if(a==='copyAssume'){copyRows([['Type','What','How it is handled in the price or SOW'],...LAST_ASSUME]).then(ok=>flash(ok?'Scope assumptions copied: paste into box B':'Copy failed: select the table instead',!ok))}
+  if(a==='copyPrice'){copyRows(LAST_PRICE).then(ok=>flash(ok?'Price copied: paste into the Price section':'Copy failed: select the table instead',!ok))}
+  if(a==='csv')downloadEstimate();
+  if(a==='tasks')downloadTasks();
+  compute();
+});
+$('fileIn').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const o=JSON.parse(r.result);
+      if(!Array.isArray(o.drivers)||!Array.isArray(o.items)||!Array.isArray(o.team))throw new Error('missing drivers, items or team');
+      const base=defaultState();
+      S={...base,...o,meta:{...base.meta,...o.meta},fixed:{...base.fixed,...o.fixed},dates:{...base.dates,...o.dates},
+         factors:{...base.factors,...o.factors},pct:{...base.pct,...o.pct},extra:{...base.extra,...o.extra}};
+      S.items.forEach(it=>{if(!it.id)it.id=uid()});
+      renderAll(); flash(`Opened ${f.name}`);
+    }catch(err){flash(`That file isn't a calculator project (${err.message}).`,true)}
+    e.target.value='';
+  };
+  r.readAsText(f);
+});
+function applyPreset(k){
+  if(!k){flash('Choose a template first.',true);return}
+  const p=PRESETS[k];
+  S.meta.tier=p.tier; S.pct.contingency=TIER_CONT[p.tier]; S.dataShared='all'; S.factors.legacy=p.legacy; S.factors.volume=p.volume;
+  S.drivers.forEach(d=>{const v=p.q[d.id]||[0,0];d.qty=v[0];d.later=d.repeat?0:v[1]});
+  S.drivers.forEach(d=>{if(AUTO[d.id])d.auto=(N(d.qty)===AUTO[d.id](N((p.q.depts||[0])[0])));});
+  if(p.deadlineOff)S.fixed.deadlineOn=false; if(p.name)S.meta.name=p.name;
+  renderAll(); flash('Template applied to the drivers. Your team, rates and effort library are unchanged.');
+}
+function saveProject(){
+  const name=(S.meta.name||'project').trim().replace(/[^\w\- ]+/g,'').replace(/\s+/g,'_')||'project';
+  download(`${name}.json`,JSON.stringify(S,null,2),'application/json');
+  flash(`Saved ${name}.json`);
+}
+function download(name,text,type){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+let flashT;
+function flash(msg,bad){const s=$('copyStatus');s.textContent=msg;s.style.color=bad?'var(--warn)':'var(--ok)';clearTimeout(flashT);flashT=setTimeout(()=>s.textContent='',4000)}
+
+/* ================= estimation engine ================= */
+function val(id,phase){
+  const d=S.drivers.find(x=>x.id===id); if(!d)return 0;
+  const q=Math.max(0,N(d.qty)); if(d.repeat)return q;
+  const l=Math.min(Math.max(0,N(d.later)),q);
+  return phase==='full'?q:phase==='p1'?q-l:l;
+}
+const hasScope=phase=>S.drivers.some(d=>!d.repeat&&val(d.id,phase)>0);
+function estimate(phase,quality){
+  const raw={g1:0,g2:0,g3:0,g4pre:0,g4post:0}, lines=[];
+  if(!hasScope(phase))return pack(raw,lines);
+  const F={none:1,legacy:S.factors.legacy,volume:S.factors.volume,both:S.factors.legacy*S.factors.volume};
+  S.items.forEach(it=>{
+    if(LEVELS[quality]<LEVELS[it.quality])return;
+    let q=it.per==='phase'?(phase==='p2'?S.pct.reentry/100:1):val(it.per,phase);
+    if(it.per2)q*=val(it.per2,phase);
+    const h=N(it.hours)*q*(F[it.factor]||1);
+    if(h>0&&raw[it.gate]!=null){raw[it.gate]+=h;lines.push({name:it.name,gate:it.gate,hours:h})}
+  });
+  const build=raw.g3;
+  if(build>0){
+    const df=build*S.pct.defect/100; raw.g3+=df; lines.push({name:'Defect fixing (11.2)',gate:'g3',hours:df});
+    if(phase==='p2'){const rg=build*S.pct.regression/100; raw.g3+=rg; lines.push({name:'Regression testing',gate:'g3',hours:rg})}
+  }
+  return pack(raw,lines);
+}
+function pack(raw,lines){
+  const g={};
+  GATES.forEach(([k])=>{const pm=raw[k]*S.pct.pm/100;const ct=k==='g4post'?0:(raw[k]+pm)*effCont()/100;g[k]={raw:raw[k],pm,cont:ct,total:raw[k]+pm+ct}});
+  g.pre=g.g1.total+g.g2.total+g.g3.total+g.g4pre.total; g.post=g.g4post.total; g.all=g.pre+g.post; g.lines=lines;
+  return g;
+}
+
+/* ================= compute and render results ================= */
+let LAST=null; let LAST_ASSUME=[]; let LAST_PRICE=[];
+async function copyRows(rows){
+  const tsv=rows.map(r=>r.join('\t')).join('\n');
+  const cell=(v,h)=>`<${h?'th':'td'} style="border:1px solid #999;padding:4px;text-align:left;vertical-align:top">${esc(v)}</${h?'th':'td'}>`;
+  const html=`<table style="border-collapse:collapse">${rows.map((r,i)=>`<tr>${r.map(v=>cell(v,i===0)).join('')}</tr>`).join('')}</table>`;
+  try{ if(window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([tsv],{type:'text/plain'})})]);return true}
+       await navigator.clipboard.writeText(tsv);return true }catch(e){try{await navigator.clipboard.writeText(tsv);return true}catch(e2){return false}}
+}
+function updateAssume(){
+  const A2=[];const dv=id=>{const d=S.drivers.find(x=>x.id===id);return d?N(d.qty):0};const pl=(n,w)=>`${n} ${w}${n>1?'s':''}`;
+  if(dv('journeys'))A2.push(['Assumption',`Up to ${pl(dv('journeys'),'process journey')}${S.drivers.find(x=>x.id==='journeys').auto!==false?' (estimated at 2 per department)':''}`,'Journeys found in discovery beyond this are a change request']);
+  if(dv('dash'))A2.push(['Assumption',`Up to ${pl(dv('dash'),'dashboard')}`,'More dashboards are a change request']);
+  if(dv('groups'))A2.push(['Assumption',`${pl(dv('groups'),'training session')}, one per group of users`,'Extra sessions are a change request']);
+  if(dv('objects'))A2.push(['Assumption',`${pl(dv('objects'),'custom object')}`,'Further custom objects are a change request']);
+  if(dv('rounds'))A2.push(['Client responsibility',`${pl(dv('rounds'),'as-is review round')}`,'The client reviews within 5 working days each round']);
+  if(dv('mocks')&&dv('sources'))A2.push(['Assumption',`${pl(dv('mocks'),'trial migration')} before go-live`,'Further trial migrations are a change request']);
+  if(dv('hyper'))A2.push(['Assumption',`${pl(dv('hyper'),'week')} of hypercare after go-live`,'Longer support is quoted separately']);
+  if((S.dataShared||'all')!=='all'){
+    // Default data assumptions: each Profiler check turned into a stated assumption with a threshold (starting thresholds, to be agreed)
+    const which=S.dataShared==='none'?'':' (for the data not shared)';
+    const vol={1:'under 50,000 records',1.25:'50,000 to 500,000 records',1.6:'over 500,000 records'}[S.factors.volume]||'the volume the client gave';
+    const D=[
+      ['Assumption',S.dataShared==='none'?'The client chose not to share their data before pricing':'The client chose not to share some of their data before pricing',`Contingency raised to ${effCont()}% to cover data we could not check`],
+      ['Assumption',`Record volume${which}: ${vol}, as estimated by the client`,'A larger volume is a change request'],
+      ['Assumption',`Duplicates${which}: no more than 5% of records`,'Above 5%, the client cleanses first, or merging is a change request'],
+      ['Assumption',`Key fields${which} (email, company, owner) filled in on at least 90% of records`,'Missing values are imported blank'],
+      ['Assumption',`Links between records${which} (for example contacts to companies): no more than 2% broken or missing`,'Fixing broken links is a change request'],
+      ['Assumption',`History${which}: all records migrate as they are, with no archiving rules`,'Archiving or summarising history is a change request'],
+      ['Assumption',`Picklist and stage values${which}: up to 20 per field, consistently spelt`,'More mapping work is a change request'],
+      ['Assumption','Attachments and email history are not migrated unless listed in the SOW','Adding them is a change request'],
+      ['Client responsibility',`Exports${which} are supplied as UTF-8 CSV, with a unique ID on every record`,'The client re-exports if files can\'t be loaded'],
+      ['Client responsibility','The client confirms the lawful basis for every contact to be emailed','Contacts without it are imported as non-marketing contacts'],
+      ['Client responsibility','The client maps every record owner to a HubSpot user before import','Unmapped records are assigned to a named default owner']];
+    A2.unshift(...D);
+  }
+  A2.unshift(['Assumption','This SOW covers discovery (G1) only, at a fixed fee','Solution design to go-live (G2–G4) is priced in a second SOW once discovery has defined the scope; the range given now is indicative']);
+  LAST_ASSUME=A2; $('assume').innerHTML=A2.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="3" class="small">No estimated counts.</td></tr>';
+}
+const DATA_RULE={all:{add:0,min:0,label:'All data shared'},some:{add:10,min:0,label:'Some data not shared'},none:{add:15,min:25,label:'No data shared'}};
+function effCont(){const r=DATA_RULE[S.dataShared||'all']||DATA_RULE.all;return Math.max(N(S.pct.contingency)+r.add,r.min);}
+function compute(){
+  const warnings=[];
+  const hpd=N(S.dates.hpd)||7.5, leave=N(S.dates.leave)/100;
+  const rawCap=S.team.reduce((a,t)=>a+N(t.h),0), cap=rawCap*(1-leave);
+  const blended=rawCap?S.team.reduce((a,t)=>a+N(t.h)*N(t.rate)/hpd,0)/rawCap:0;
+  const hol=new Set(String(S.dates.holidays||'').split(/\s+/).filter(Boolean));
+  const k0=D(S.dates.kickoff);
+  const deadlineOn=S.fixed.deadlineOn, dl=D(S.fixed.deadline);
+  const review=N(S.dates.rev1)+N(S.dates.rev2)+N(S.dates.rev3);
+  if(!k0)return renderError('Set a kickoff date.');
+  if(cap<=0)return renderError('Add at least one team member with hours per week.');
+  if(deadlineOn&&(!dl||dl<=k0))return renderError('Set a go-live deadline after the kickoff date, or untick the deadline.');
+  if(!hasScope('full'))return renderError('Add some scope: enter counts in "What the client has".');
+
+  const q=S.quality;
+  const eFull=estimate('full',q), eP1=estimate('p1',q), eP2=estimate('p2',q);
+  const dateFor=(hours,start,extraWeeks=0)=>addWorkdays(start,Math.ceil((hours/cap+extraWeeks)*5),hol);
+  const cost=h=>h*blended;
+  const opts=[];
+
+  // A: standard pace
+  const A={key:'A',name:'Standard pace',goLive:dateFor(eFull.pre,k0,review),cost:cost(eFull.all),fullScopeBy:null,quality:q,people:0,colour:'var(--bar-a)'};
+  A.fullScopeBy=A.goLive; A.bars=[[k0,A.goLive,'var(--bar-a)',fmt(A.goLive)]];
+  A.note='Standard team, full scope';
+  opts.push(A);
+
+  // calendar figures
+  let weeks=null,deliveryWeeks=null,required=null;
+  if(deadlineOn){weeks=workdays(k0,dl,hol)/5;deliveryWeeks=weeks-review;required=deliveryWeeks>0?eFull.pre/deliveryWeeks:Infinity}
+
+  // B: accelerated (only when a deadline is fixed and the standard team misses it)
+  if(deadlineOn&&A.goLive>dl){
+    if(deliveryWeeks<=0){warnings.push('Client review windows alone use up the time to the deadline. Shorten them or move the deadline.')}
+    else{
+      const x=S.extra, xH=N(x.hours)*(1-leave);
+      const stdHours=cap*deliveryWeeks, added=(eFull.pre-stdHours)*(1+N(x.coord)/100);
+      const people=xH>0?Math.ceil(added/(xH*deliveryWeeks)):0;
+      if(people>0){
+        const B={key:'B',name:'Accelerated',goLive:dl,fullScopeBy:dl,quality:q,people,
+          cost:stdHours*blended+(added+people*N(x.ramp))*N(x.rate)/hpd+eFull.post*blended};
+        B.bars=[[k0,dl,'var(--bar-b)',`+${people} ${people===1?'person':'people'}`]];
+        B.note=`Standard team plus ${people} added ${people===1?'person':'people'}`;
+        opts.push(B);
+        if(required>2*cap)warnings.push(`Hitting the deadline needs ${(required/cap).toFixed(1)}× your standard capacity. Beyond about 2×, adding people rarely works: discovery, reviews and client decisions don't speed up.`);
+      }
+    }
+  }
+
+  // C: phased
+  if(hasScope('p2')){
+    const p1Date=dateFor(eP1.pre,k0,review);
+    const p2Date=addWorkdays(nextDay(p1Date),Math.ceil((val('hyper','p1')+eP2.pre/cap+Math.ceil(review/2))*5),hol);
+    const C={key:'C',name:'Phased',goLive:p1Date,fullScopeBy:p2Date,quality:q,people:0,cost:cost(eP1.all+eP2.all),phased:true};
+    C.bars=[[k0,p1Date,'var(--bar-c)','Phase 1'],[nextDay(p1Date),p2Date,'var(--bar-c2)','Later']];
+    C.note='Priority scope first, the rest in a later phase';
+    C.dates=`Phase 1 ${fmt(p1Date)}, the rest by ${fmt(p2Date)}`;
+    opts.push(C);
+    if(deadlineOn&&p1Date>dl)warnings.push(`Phase 1 still lands after the deadline. Move about ${hrs(eP1.pre-cap*Math.max(0,deliveryWeeks))} more hours of scope to the later phase.`);
+  }
+
+  // D: reduced quality (only when quality isn't fixed)
+  if(!S.fixed.qualityLocked&&q!=='lean'){
+    const lower=S.lowerLevel&&LEVELS[S.lowerLevel]<LEVELS[q]?S.lowerLevel:(q==='full'?'standard':'lean');
+    const eL=estimate('full',lower);
+    const Dd={key:'D',name:`${LEVEL_NAME[lower]} quality`,goLive:dateFor(eL.pre,k0,review),cost:cost(eL.all),quality:lower,people:0};
+    Dd.fullScopeBy=Dd.goLive; Dd.bars=[[k0,Dd.goLive,'var(--bar-d)',LEVEL_NAME[lower]]];
+    Dd.note=`Drops steps below ${LEVEL_NAME[q].toLowerCase()} quality (see "From" in the effort library)`;
+    opts.push(Dd);
+  }
+
+  // constraint checks
+  const active=[];
+  if(deadlineOn)active.push('deadline'); if(S.fixed.budgetOn)active.push('budget');
+  if(S.fixed.scopeLocked&&deadlineOn)active.push('scope'); if(S.fixed.qualityLocked)active.push('quality');
+  opts.forEach(o=>{
+    o.checks={};
+    if(deadlineOn)o.checks.deadline=o.goLive<=dl;
+    if(S.fixed.budgetOn)o.checks.budget=o.cost<=N(S.fixed.budget);
+    if(S.fixed.scopeLocked&&deadlineOn&&o.phased)o.checks.scope=o.fullScopeBy<=dl;
+    if(S.fixed.qualityLocked)o.checks.quality=o.quality===q;
+    o.ok=active.every(k=>o.checks[k]!==false);
+  });
+  const valid=opts.filter(o=>o.ok).sort((a,b)=>a.cost-b.cost);
+  const rec=valid[0]||null;
+
+  if(q==='full'&&val('mocks','full')<2&&val('sources','full')>0)warnings.push('Fewer than two mock migrations is below the full-quality standard.');
+  if(S.items.some(it=>it.per!=='phase'&&!S.drivers.find(d=>d.id===it.per)))warnings.push('Some effort steps point to a driver that no longer exists.');
+
+  // lede
+  const fixedNames={deadline:'the deadline',budget:'the budget',scope:'all scope at go-live',quality:`${LEVEL_NAME[q].toLowerCase()} quality`};
+  $('lede').textContent=active.length?`Fixed: ${active.map(k=>fixedNames[k]).join(', ')}. Everything else can move.`:'Nothing is fixed, so this is a standard estimate. Tick what the client won\'t move on to compare options.';
+
+  // summary table
+  const CHECK_LABEL={deadline:'Deadline',budget:'Budget',scope:'Scope',quality:'Quality'};
+  const rows=opts.map(o=>{
+    const diff=o.cost-A.cost;
+    const vs=o===A?'–':`${diff>=0?'+':'−'}${money(Math.abs(diff))} (${diff>=0?'+':'−'}${Math.abs(Math.round(diff/A.cost*100))}%)`;
+    const checks=Object.entries(o.checks).map(([k,v])=>{
+      let t=CHECK_LABEL[k];
+      if(k==='budget'&&!v)t+=` over by ${money(o.cost-N(S.fixed.budget))}`;
+      if(k==='deadline'&&!v)t+=` late by ${Math.ceil((o.goLive-dl)/(7*864e5))} wk`;
+      if(k==='deadline'&&v&&o.phased)t+=' (phase 1)';
+      return {t,v};
+    });
+    return {o,cells:[o.name,o.phased?o.dates:fmt(o.goLive),money(o.cost),vs],checks};
+  });
+  $('summary').innerHTML=rows.map(r=>`<tr class="${r.o===rec&&active.length?'rec':''}">
+    <td>${esc(r.cells[0])}${r.o===rec&&active.length?'<span class="rec-label">Recommended</span>':''}<span class="small" style="display:block;font-weight:400;color:var(--muted)">${esc(r.o.note)}</span></td>
+    <td>${esc(r.cells[1])}</td><td class="n">${r.cells[2]}</td><td class="n">${r.cells[3]}</td>
+    <td>${r.checks.length?r.checks.map(c=>`<span class="tag ${c.v?'yes':'no'}">${c.v?'✓':'✗'} ${esc(c.t)}</span>`).join(''):'<span class="small">None fixed</span>'}</td></tr>`).join('');
+  LAST={rows,eFull,eP1,eP2,rec,opts};
+
+  { const cu=$('contUsed'),cw=$('contWhy'),raised=(S.dataShared||'all')!=='all';
+    if(cu){cu.textContent=effCont()+'%';cu.parentElement.classList.toggle('raised',raised);cw.textContent=raised?`Base ${S.pct.contingency}% raised because ${DATA_RULE[S.dataShared].label.toLowerCase()}`:'Same as the base: all data shared';} }
+  { const cn=$('contNote'); if(cn) cn.textContent=(S.dataShared||'all')==='all'?'Contingency: '+effCont()+'% (the tier\'s rate).':'Contingency raised from '+S.pct.contingency+'% to '+effCont()+'% because the client has not shared all their data. It appears in the price and as a scope assumption.'; }
+  document.querySelectorAll('.hrs').forEach(el=>el.textContent=hoursEach(el.dataset.id));
+  updateAssume();
+  updateItemHours();
+  const qt=$('qualTip'); if(qt){
+    const short=n=>esc(n.replace(/\s*\([^)]*\)\s*$/,''));
+    const dropStd=S.items.filter(it=>it.quality==='full').map(it=>short(it.name));
+    const dropLean=S.items.filter(it=>it.quality!=='lean').map(it=>short(it.name));
+    qt.innerHTML=`The main price is always full quality. Choosing Yes adds one comparison row.<br><br><strong>Standard leaves out:</strong> ${dropStd.join('; ')||'nothing'}.<br><br><strong>Lean leaves out:</strong> ${dropLean.join('; ')||'nothing'}.<br><br>Lean drops the trial migrations and hypercare that protect a migration. If you use it, list what's left out in the SOW.`;
+  }
+  { const wd=S.drivers.find(d=>d.id==='weeks');
+    if(wd&&wd.auto!==false&&A&&A.goLive){ const w=Math.max(1,Math.ceil((A.goLive-k0)/(7*864e5)));
+      if(w!==N(wd.qty)&&(compute._n=(compute._n||0)+1)<5){ wd.qty=w; const i=S.drivers.indexOf(wd); const inp=document.querySelector(`[data-bind="drivers.${i}.qty"]`); if(inp)inp.value=w; return compute(); } }
+    compute._n=0; }
+  // verdict and price to use
+  const pick=rec||A;
+  const allHrs=[eFull].reduce((x,e)=>x+e.all,0)||1;
+  const contHrs=['g1','g2','g3','g4pre','g4post'].reduce((x,g)=>x+eFull[g].cont,0);
+  const low=pick.cost*(1-contHrs/allHrs);
+  let vhtml='';
+  if(active.length&&!rec) vhtml+=`<p class="verdict none">No option respects everything that's fixed. Something has to give: ${suggestRelax(opts,active)}</p>`;
+  else if(active.length) vhtml+=`<p class="verdict"><strong>${esc(rec.name)}</strong> is the cheapest option that respects everything you fixed.</p>`;
+  if(opts.length===1) vhtml+=`<p class="small" style="margin:8px 0 0">Only one option is shown because nothing you ticked needs another. To compare, tick a deadline or budget, or move items to the "Later phase" column.</p>`;
+  const tierName={small:'Small',medium:'Medium',complex:'Complex'}[S.meta.tier]||S.meta.tier;
+  // Two-stage pricing: discovery (G1) is a firm fee; solution design to go-live (G2-G4) is indicative until discovery is done
+  const g1share=(eFull.g1.total||0)/allHrs, g1=Math.round(pick.cost*g1share/100)*100;
+  const restLow=Math.round((low-pick.cost*g1share)/100)*100, restHigh=Math.round((pick.cost-pick.cost*g1share)/100)*100;
+  LAST_PRICE=[['Price','Detail'],
+    ['SOW 1: Discovery (G1), fixed fee',`${money(g1)}`],
+    ['SOW 2: Solution design to go-live (G2–G4), indicative',`${money(restLow)} to ${money(restHigh)}. Priced firmly after discovery, when the scope is known`],
+    ['Whole project, indicative',`${money(low)} to ${money(pick.cost)} (low end without contingency, high end with it)`],
+    ['Delivery option and go-live',`${pick.name}, go-live ${fmt(pick.goLive)}`],
+    ['Based on',`${tierName} tier, legacy ×${S.factors.legacy}, volume ×${S.factors.volume}, full quality, ${effCont()}% contingency${(S.dataShared||'all')!=='all'?' (raised: '+DATA_RULE[S.dataShared].label.toLowerCase()+')':''}`],
+    ['Calculator file',`${S.meta.name||'Project'}.json (saved with the deal)`]];
+  vhtml+=`<div class="price"><strong>Price to use</strong><div class="small" style="margin-top:4px">Two stages: a fixed fee for discovery now; design to go-live is an indicative range until discovery has defined the scope.</div><table class="atab" style="margin-top:6px"><tbody>${LAST_PRICE.slice(1).map(r=>`<tr><th style="width:38%">${esc(r[0])}</th><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table>
+    <div class="actions" style="margin-top:8px"><button type="button" data-action="copyPrice">Copy as a table</button><span class="where">Paste into the <em>Price</em> section on page 3 of the scoping sheet (MRA route: section 5 of the MRA output). Delete the empty table there first.</span></div></div>`;
+  $('verdict').innerHTML=vhtml;
+
+  // timeline: kickoff on the left, each bar ends at go-live, months marked, deadline labelled
+  const fmtS=d=>d.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  const ends=opts.flatMap(o=>o.bars.map(b=>b[1])); if(deadlineOn)ends.push(dl);
+  const maxEnd=Math.max(...ends), pad=Math.max(7*864e5,(maxEnd-k0)*0.05);
+  const end=new Date(maxEnd+pad);
+  const span=end-k0, pos=d=>Math.max(0,Math.min(100,(d-k0)/span*100));
+  const months=[];{let m=new Date(Date.UTC(k0.getUTCFullYear(),k0.getUTCMonth()+1,1));while(m<end){months.push(new Date(m));m.setUTCMonth(m.getUTCMonth()+1)}}
+  const every=months.length>10?2:1;
+  const grid=months.map(m=>`<div class="tl-grid" style="left:${pos(m)}%"></div>`).join('');
+  const dline=deadlineOn?`<div class="tl-line" style="left:${pos(dl)}%"></div>`:'';
+  const scale=`<div class="tl-row"><div></div><div class="tl-scale"><span class="ko">Kickoff ${fmtS(k0)}</span>`
+    +months.map((m,i)=>i%every?'':`<span class="mo" style="left:${pos(m)}%">${m.toLocaleDateString('en-GB',{month:'short',timeZone:'UTC'})}</span>`).join('')
+    +(deadlineOn?`<span class="dlab" style="left:${pos(dl)}%">Deadline ${fmtS(dl)}</span>`:'')+`</div><div class="tl-end" style="color:var(--muted);font-weight:600">Go-live</div></div>`;
+  const rowsT=opts.map(o=>{
+    const last=o.bars[o.bars.length-1][1];
+    const late=deadlineOn&&o.goLive>dl;
+    const label=o.phased?`Phase 1: ${fmtS(o.goLive)}<br>All: ${fmtS(last)}`:fmtS(o.goLive);
+    const lateTxt=late?`<br>${Math.ceil((o.goLive-dl)/(7*864e5))} wk after deadline`:'';
+    return `<div class="tl-row"><div class="tl-label">${esc(o.name)}</div><div class="tl-track">${grid}${o.bars.map(([l,r,c,t])=>`<div class="tl-bar" style="left:${pos(l)}%;width:${Math.max(1,pos(r)-pos(l))}%;background:${c}">${o.phased?esc(t):''}</div>`).join('')}${dline}</div><div class="tl-end${late?' late':''}">${label}${lateTxt}</div></div>`;
+  }).join('');
+  $('timeline').innerHTML=scale+rowsT
+    +`<div class="tl-key">Each bar runs from kickoff (left) to go-live (where the bar ends; the date is on the right). Thin lines mark the start of each month.${deadlineOn?' The dashed line is the client\'s deadline: a bar that ends after it is late.':' No deadline is set, so there is no deadline line.'}</div>`;
+
+  // figures
+  const fig=[];
+  if(deadlineOn){
+    fig.push(['Working weeks, kickoff to deadline',weeks.toFixed(1)],['Client review weeks',review.toFixed(1)],
+      ['Delivery weeks available',deliveryWeeks>0?deliveryWeeks.toFixed(1):'None'],
+      ['Required capacity',isFinite(required)?hrs(required)+' h/week':'–',required>cap]);
+  } else fig.push(['Client review weeks',review.toFixed(1)]);
+  fig.push(['Standard capacity after leave',hrs(cap)+' h/week'],
+    ['Effort before go-live, full scope',hrs(eFull.pre)+' h'],['Effort after go-live',hrs(eFull.post)+' h'],
+    ['Blended day rate',gbp.format(blended*hpd)]);
+  if(S.fixed.budgetOn&&blended>0)fig.push(['Hours the budget buys',hrs(N(S.fixed.budget)/blended)+' h',N(S.fixed.budget)/blended<eFull.all]);
+  $('figs').innerHTML=fig.map(([a,v,bad])=>`<dt>${a}</dt><dd class="${bad?'miss':''}">${v}</dd>`).join('');
+  $('warnings').innerHTML=warnings.map(w=>`<li>${esc(w)}</li>`).join('');
+
+  // breakdown
+  $('breakLede').textContent=`Hours at ${LEVEL_NAME[q].toLowerCase()} quality, including project management and contingency.`;
+  const br=GATES.map(([k,l])=>[l,eFull[k].total,eP1[k].total,eP2[k].total]);
+  br.push(['Total',eFull.all,eP1.all,eP2.all]);
+  const inc=(e,x)=>GATES.reduce((a,[k])=>a+e[k][x],0);
+  br.push(['of which project management',inc(eFull,'pm'),inc(eP1,'pm'),inc(eP2,'pm')],['of which contingency',inc(eFull,'cont'),inc(eP1,'cont'),inc(eP2,'cont')]);
+  LAST.breakdown=br;
+  $('breakdown').innerHTML=br.map((r,i)=>`<tr${i===5?' style="font-weight:600"':''}><td>${r[0]}</td><td class="n">${hrs(r[1])}</td><td class="n">${hrs(r[2])}</td><td class="n">${hrs(r[3])}</td></tr>`).join('');
+}
+function suggestRelax(opts,active){
+  // for each fixed constraint, find the cheapest option that would pass if that one constraint were dropped
+  const tips=[];
+  const label={deadline:'move the deadline',budget:'raise the budget',scope:'allow a phased go-live',quality:'accept a lower quality level'};
+  active.forEach(k=>{
+    const pass=opts.filter(o=>active.filter(x=>x!==k).every(x=>o.checks[x]!==false)).sort((a,b)=>a.cost-b.cost)[0];
+    if(pass){
+      let detail='';
+      if(k==='deadline')detail=` to ${fmt(pass.goLive)}`;
+      if(k==='budget')detail=` to ${money(pass.cost)}`;
+      if(k==='quality'&&!opts.some(o=>o.quality!==S.quality))detail=' (untick "Quality can\'t be reduced" to see that option)';
+      tips.push(`${label[k]}${detail} (${pass.name.toLowerCase()})`);
+    }
+  });
+  return tips.length?'either '+tips.join(', or ')+'.':'relax more than one constraint, or reduce scope.';
+}
+function renderError(msg){
+  ['summary','timeline','figs','breakdown','verdict'].forEach(id=>$(id).innerHTML='');
+  $('lede').textContent='';$('warnings').innerHTML=`<li>${esc(msg)}</li>`;LAST=null;
+}
+
+/* ================= exports ================= */
+async function copySummary(){
+  if(!LAST)return;
+  const head=['Option','Go-live','Cost','vs standard','Fixed constraints'];
+  const lines=[head,...LAST.rows.map(r=>[...r.cells.map(String),r.checks.map(c=>`${c.v?'Yes':'No'}: ${c.t}`).join('; ')||'None fixed'])];
+  try{await navigator.clipboard.writeText(lines.map(r=>r.join('\t')).join('\n'));flash('Copied')}
+  catch(e){flash('Copy failed. Select the table and copy it instead.',true)}
+}
+const csvRow=r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',');
+function downloadEstimate(){
+  if(!LAST)return;
+  const lines=[[`Project: ${S.meta.name}`],[`Quality: ${LEVEL_NAME[S.quality]}`],[],['Gate','Full scope (h)','Phase 1 (h)','Later phase (h)'],
+    ...LAST.breakdown.map(r=>[r[0],...r.slice(1).map(v=>Math.round(v))]),[],
+    ['Option','Go-live','Cost','vs standard','Fixed constraints'],...LAST.rows.map(r=>[...r.cells,r.checks.map(c=>`${c.v?'Yes':'No'}: ${c.t}`).join('; ')])];
+  download(`${(S.meta.name||'project').replace(/\s+/g,'_')}_estimate.csv`,lines.map(csvRow).join('\n'),'text/csv');
+}
+function downloadTasks(){
+  if(!LAST)return;
+  // one row per step and phase; map these columns when importing into ClickUp
+  const rows=[['Task name','List','Phase','Time estimate (hours)']];
+  [['Phase 1',LAST.eP1],['Later phase',LAST.eP2]].forEach(([ph,e])=>{
+    GATES.forEach(([g,gl])=>{
+      e.lines.filter(l=>l.gate===g).forEach(l=>rows.push([l.name,gl,ph,(Math.round(l.hours*4)/4)]));
+      if(e[g].pm>0)rows.push([`Project management, ${gl}`,gl,ph,Math.round(e[g].pm*4)/4]);
+      if(e[g].cont>0)rows.push([`Contingency, ${gl}`,gl,ph,Math.round(e[g].cont*4)/4]);
+    });
+  });
+  download(`${(S.meta.name||'project').replace(/\s+/g,'_')}_tasks.csv`,rows.map(csvRow).join('\n'),'text/csv');
+}
+
+renderAll();
+</script>
